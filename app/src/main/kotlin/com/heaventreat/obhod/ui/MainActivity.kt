@@ -467,6 +467,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshState() {
+        ByeByeDpiManager.recoverInterruptedProbe(this)
         val vpnPrefs = VpnPreferences.get(this)
         vpnRunning = vpnPrefs.getBoolean(VpnPreferences.RUNNING, false)
         starting = vpnPrefs.getBoolean(VpnPreferences.STARTING, false)

@@ -18,6 +18,13 @@ class ByeByeDpiProgressTest {
     }
 
     @Test
+    fun persistedRunningProbeIsRecoveredOnlyWhenNoProbeIsActiveInThisProcess() {
+        assertEquals(true, ByeByeDpiManager.shouldRecoverInterruptedProbe(true, false))
+        assertEquals(false, ByeByeDpiManager.shouldRecoverInterruptedProbe(true, true))
+        assertEquals(false, ByeByeDpiManager.shouldRecoverInterruptedProbe(false, false))
+    }
+
+    @Test
     fun progressSplitsTestedCandidatesIntoSuccessfulFailedAndPending() {
         val progress = ByeByeDpiManager.Progress(
             totalCandidates = 10,

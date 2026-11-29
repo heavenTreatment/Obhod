@@ -31,6 +31,7 @@ internal object ByeByeDpiManager {
     private const val CACHE_TTL_MS = 12 * 60 * 60 * 1000L
     private const val ACCEPT_RATIO = 5.0 / 6.0
     private const val SOCKS_PORT = 10800
+    @Volatile private var probeRunActive = false
     private var probeEngineRunning = false
     private var activeProbePort = 0
 
@@ -61,6 +62,12 @@ internal object ByeByeDpiManager {
 
     internal fun shouldStopEarly(fullAnalysis: Boolean, score: Int, maximum: Int): Boolean =
         !fullAnalysis && isSuccessfulScore(score, maximum)
+
+    internal fun shouldRecoverInterruptedProbe(
+        persistedRunning: Boolean,
+        activeInProcess: Boolean
+    ): Boolean =
+        persistedRunning && !activeInProcess
 
     data class Selection(
         val version: Int,
@@ -95,6 +102,7 @@ internal object ByeByeDpiManager {
     }
 
     fun progress(context: Context): Progress? {
+        recoverInterruptedProbe(context)
         val store = prefs(context)
         store.getString(PROGRESS_STATE_KEY, null)?.let { raw ->
             parseProgress(raw)?.takeIf { it.isRunning }?.let { return it }
@@ -118,6 +126,30 @@ internal object ByeByeDpiManager {
             currentCandidate = null,
             isRunning = false
         )
+    }
+
+    fun recoverInterruptedProbe(context: Context) {
+        val store = prefs(context)
+        val raw = store.getString(PROGRESS_STATE_KEY, null) ?: return
+        val wasRunning = parseProgress(raw)?.isRunning == true
+        if (!shouldRecoverInterruptedProbe(wasRunning, probeRunActive)) return
+
+        AppLog.w(TAG, "Обнаружен незавершённый подбор; сбрасываю сохранённое состояние")
+        store.edit()
+            .remove(PROGRESS_STATE_KEY)
+            .putString(PROGRESS_KEY, "Авто-подбор прерван. Включите обход, чтобы запустить его заново.")
+            .apply()
+        VpnPreferences.get(context).edit()
+            .putBoolean(VpnPreferences.RUNNING, false)
+            .putBoolean(VpnPreferences.STARTING, false)
+            .putString(VpnPreferences.PROFILE, "")
+            .apply()
+        runCatching {
+            context.startService(
+                Intent(context, ByeDpiEngineService::class.java)
+                    .setAction(ByeDpiEngineService.ACTION_STOP)
+            )
+        }.onFailure { AppLog.w(TAG, "Не удалось остановить оставшийся ByeByeDPI", it) }
     }
 
     fun clear(context: Context) {
@@ -187,9 +219,14 @@ internal object ByeByeDpiManager {
         fullAnalysis: Boolean,
         onProgress: (String) -> Unit
     ): Selection? {
-        report(context, onProgress, "ByeByeDPI: проверяю ${config.candidates.size} оригинальных стратегий на ${config.sites.size} сайтах…")
         val executor = Executors.newFixedThreadPool(config.concurrency.coerceIn(1, 8))
+        probeRunActive = true
         try {
+            report(
+                context,
+                onProgress,
+                "ByeByeDPI: проверяю ${config.candidates.size} оригинальных стратегий на ${config.sites.size} сайтах…"
+            )
             val scores = LinkedHashMap<String, Int>()
             val maximum = config.sites.size * config.requests.coerceAtLeast(1)
             var winner: Candidate? = null
@@ -233,6 +270,7 @@ internal object ByeByeDpiManager {
                 .remove(PROGRESS_KEY)
                 .remove(PROGRESS_STATE_KEY)
                 .apply()
+            probeRunActive = false
         }
     }
 
