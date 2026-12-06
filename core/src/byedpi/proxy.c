@@ -43,8 +43,10 @@
 
 
 int server_fd;
+static volatile sig_atomic_t cancel_requested;
 
 static void on_cancel(int sig) {
+    cancel_requested = 1;
     shutdown(server_fd, SHUT_RDWR);
 }
 
@@ -618,6 +620,10 @@ static int on_accept(struct poolhd *pool, struct eval *val, int et)
             if (get_e() == EAGAIN ||
                     get_e() == EINPROGRESS)
                 break;
+            if (cancel_requested) {
+                pool->brk = 1;
+                return 0;
+            }
             uniperror("accept");
             pool->brk = 1;
             return -1;
@@ -1014,6 +1020,7 @@ int on_ignore(struct poolhd *pool, struct eval *val, int etype)
 
 int start_event_loop(int srvfd)
 {
+    cancel_requested = 0;
     server_fd = srvfd;
 
     struct poolhd *pool = init_pool(params.max_open * 2 + 1);

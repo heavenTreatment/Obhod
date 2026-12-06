@@ -12,6 +12,8 @@
 
     <application
         android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="Obhod"
@@ -29,7 +31,7 @@
         </activity>
 
         <service
-            android:name=".vpn.ObhodVpnService"
+            android:name=".vpn.service.ObhodVpnService"
             android:permission="android.permission.BIND_VPN_SERVICE"
             android:exported="false"
             android:foregroundServiceType="specialUse">
@@ -42,7 +44,7 @@
         </service>
 
         <service
-            android:name=".vpn.ByeDpiEngineService"
+            android:name=".vpn.service.ByeDpiEngineService"
             android:exported="false"
             android:foregroundServiceType="specialUse"
             android:process=":byedpi">
@@ -66,7 +68,7 @@
         </service>
 
         <receiver
-            android:name=".update.UpdateDownloadReceiver"
+            android:name=".update.download.UpdateDownloadReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
@@ -74,7 +76,7 @@
         </receiver>
 
         <receiver
-            android:name=".update.UpdateInstallStatusReceiver"
+            android:name=".update.install.UpdateInstallStatusReceiver"
             android:exported="false" />
 
     </application>

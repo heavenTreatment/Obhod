@@ -33,7 +33,7 @@ android {
         targetSdk = 37
         ndkVersion = "27.2.12479018"
         versionCode = 1
-        versionName = "2.0"
+        versionName = "2.2"
 
         ndk {
             abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a", "x86_64"))
@@ -184,7 +184,6 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3:1.5.0")
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("net.java.dev.jna:jna:5.16.0@aar")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

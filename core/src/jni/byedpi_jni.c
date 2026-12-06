@@ -19,6 +19,7 @@ static jobject log_sink;
 static jmethodID log_method;
 static volatile int stop_requested;
 static unsigned int start_generation;
+static int proxy_running;
 
 static void *stop_watcher(void *arg) {
     const unsigned int generation = (unsigned int) (uintptr_t) arg;
@@ -63,18 +64,21 @@ static void forward_log(int priority, const char *tag, const char *message) {
     }
 
     pthread_mutex_lock(&log_mutex);
-    jobject sink = log_sink;
-    if (sink != NULL && log_method != NULL) {
+    jobject sink = (log_sink != NULL && log_method != NULL)
+        ? (*env)->NewLocalRef(env, log_sink) : NULL;
+    jmethodID method = log_method;
+    pthread_mutex_unlock(&log_mutex);
+    if (sink != NULL) {
         jstring java_tag = (*env)->NewStringUTF(env, tag != NULL ? tag : "proxy");
         jstring java_message = (*env)->NewStringUTF(env, message);
         if (java_tag != NULL && java_message != NULL) {
-            (*env)->CallVoidMethod(env, sink, log_method, (jint) priority, java_tag, java_message);
+            (*env)->CallVoidMethod(env, sink, method, (jint) priority, java_tag, java_message);
         }
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
         if (java_tag != NULL) (*env)->DeleteLocalRef(env, java_tag);
         if (java_message != NULL) (*env)->DeleteLocalRef(env, java_message);
+        (*env)->DeleteLocalRef(env, sink);
     }
-    pthread_mutex_unlock(&log_mutex);
     if (attached) (*java_vm)->DetachCurrentThread(java_vm);
 }
 
@@ -148,11 +152,16 @@ Java_com_heaventreat_obhod_proxy_ByeDpiEngine_startProxy(
     }
 
     pthread_mutex_lock(&proxy_mutex);
+    if (proxy_running) {
+        pthread_mutex_unlock(&proxy_mutex);
+        goto cleanup;
+    }
     if (stop_requested) {
         stop_requested = 0;
         pthread_mutex_unlock(&proxy_mutex);
         goto cleanup;
     }
+    proxy_running = 1;
     server_fd = -1;
     ++start_generation;
     pthread_mutex_unlock(&proxy_mutex);
@@ -162,6 +171,7 @@ Java_com_heaventreat_obhod_proxy_ByeDpiEngine_startProxy(
     free(argv);
 
     pthread_mutex_lock(&proxy_mutex);
+    proxy_running = 0;
     server_fd = -1;
     stop_requested = 0;
     ++start_generation;

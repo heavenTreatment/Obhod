@@ -32,6 +32,9 @@ add_library(hev_socks5_tunnel_static STATIC IMPORTED)
 set_target_properties(hev_socks5_tunnel_static PROPERTIES IMPORTED_LOCATION "${HEV_LIB}")
 add_dependencies(hev_socks5_tunnel_static hev_socks5_tunnel_ext)
 
+add_library(telegram_proxy SHARED src/jni/telegram_proxy_jni.c)
+target_link_libraries(telegram_proxy PRIVATE dl)
+
 add_library(hev_tunnel SHARED src/jni/tun2socks_bridge.cpp)
 target_include_directories(hev_tunnel PRIVATE "${HEV_DIR}/src")
 add_dependencies(hev_tunnel hev_socks5_tunnel_ext)

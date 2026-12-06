@@ -23,7 +23,6 @@
     #define DAEMON
 #else
     #include <ws2tcpip.h>
-    #include "win_service.h"
     #define close(fd) closesocket(fd)
 #endif
 
@@ -60,6 +59,19 @@ struct params params = {
     },
     .debug = 0
 };
+
+static void reset_params(void)
+{
+    memset(&params, 0, sizeof(params));
+    params.await_int = 10;
+    params.ipv6 = 1;
+    params.resolve = 1;
+    params.udp = 1;
+    params.max_open = 512;
+    params.bfsize = 16384;
+    params.baddr.in6.sin6_family = AF_INET6;
+    params.laddr.in.sin_family = AF_INET;
+}
 
 
 static const char help_text[] = {
@@ -666,6 +678,8 @@ void clear_params(char *line, char **argv)
     for (int i = 0; i < params.need_free_n; i++) {
         free(params.need_free[i]);
     }
+    free(params.need_free);
+    params.need_free = 0;
     params.need_free_n = 0;
 
     struct desync_params *dp = params.dp;
@@ -683,6 +697,7 @@ void clear_params(char *line, char **argv)
         free(t);
     }
     params.dp = 0;
+    reset_params();
 }
 
 
@@ -1332,15 +1347,14 @@ int init(void)
 
 int main(int argc, char **argv)
 {
+    optind = 1;
+    optarg = 0;
     #ifdef _WIN32
     WSADATA wsa;
 
     if (WSAStartup(MAKEWORD(2, 2), &wsa)) {
         uniperror("WSAStartup");
         return -1;
-    }
-    if (register_winsvc(argc, argv)) {
-        return 0;
     }
     #endif
 
