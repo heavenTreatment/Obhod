@@ -84,14 +84,6 @@ pub fn ws_path_for(is_test: bool) -> &'static str {
     }
 }
 
-pub fn media_tag(is_media: bool) -> &'static str {
-    if is_media {
-        " media"
-    } else {
-        ""
-    }
-}
-
 pub fn is_media_int(b: bool) -> i32 {
     if b {
         1
@@ -235,6 +227,7 @@ impl WsPool {
         let _guard = RefillGuard {
             state: state.clone(),
         };
+        // setup
         let cur_len = state.queue.lock().await.len();
         let pool_sz = POOL_SIZE.load(Ordering::Relaxed).max(0) as usize;
         if cur_len >= pool_sz || pool_sz == 0 {
@@ -242,6 +235,7 @@ impl WsPool {
         }
         let needed = pool_sz - cur_len;
 
+        // connect
         let mut handles = Vec::new();
         for _ in 0..needed {
             let target_ip = target_ip.clone();
@@ -272,6 +266,7 @@ impl WsPool {
             }
         }
 
+        // result
         if connected > 0 {
             self.report_success(slot.dc, slot.is_media != 0).await;
             self.schedule_rotation(slot, target_ip, domains).await;
@@ -331,6 +326,7 @@ impl WsPool {
         domains: Vec<String>,
         cancel: CancellationToken,
     ) {
+        // loop
         loop {
             let sleep_dur = {
                 let map = self.slots.lock().await;
@@ -360,6 +356,7 @@ impl WsPool {
                 _ = tokio::time::sleep(Duration::from_secs_f64(sleep_dur)) => {}
             }
 
+            // check
             let now = now_monotonic();
             let expired_count: usize;
             let ready_count: usize;
@@ -406,6 +403,7 @@ impl WsPool {
                     .await;
             }
         }
+        // cleanup
         self.rotating.lock().await.remove(&slot);
     }
 
@@ -426,15 +424,6 @@ impl WsPool {
             }
         }
         linfo!("WS pool warmup started for {} DC(s)", ndcs);
-    }
-
-    pub async fn idle_count(&self) -> usize {
-        let map = self.slots.lock().await;
-        let mut count = 0;
-        for s in map.values() {
-            count += s.queue.lock().await.len();
-        }
-        count
     }
 
     pub async fn close_all(&self) {
@@ -498,29 +487,19 @@ pub struct CfWorkerEntry {
     pub worker_domain: String,
 }
 
+#[derive(Default)]
 pub struct CfWorkerPool {
     idle: Mutex<HashMap<i32, VecDeque<CfWorkerEntry>>>,
     refilling: Mutex<HashSet<i32>>,
     exhausted_until: Mutex<HashMap<String, f64>>,
-    cancel_token: CancellationToken,
 }
 
 impl CfWorkerPool {
-    pub fn new(cancel_token: CancellationToken) -> CfWorkerPool {
-        CfWorkerPool {
-            idle: Mutex::new(HashMap::new()),
-            refilling: Mutex::new(HashSet::new()),
-            exhausted_until: Mutex::new(HashMap::new()),
-            cancel_token,
-        }
+    pub fn new() -> CfWorkerPool {
+        Self::default()
     }
 
-    pub async fn get(
-        self: &Arc<Self>,
-        dc: i32,
-        fallback_dst: String,
-        worker_domains: Vec<String>,
-    ) -> Option<(RawWebSocket, String)> {
+    pub async fn get(self: &Arc<Self>, dc: i32) -> Option<(RawWebSocket, String)> {
         let now = now_monotonic();
         let entry = {
             let mut map = self.idle.lock().await;
@@ -548,7 +527,7 @@ impl CfWorkerPool {
                     e.worker_domain,
                     now - e.created
                 );
-                self.schedule_refill(dc, fallback_dst, worker_domains).await;
+                self.schedule_refill(dc).await;
                 Some((e.ws, e.worker_domain))
             }
             None => {
@@ -558,15 +537,12 @@ impl CfWorkerPool {
         }
     }
 
-    async fn schedule_refill(&self, dc: i32, fallback_dst: String, worker_domains: Vec<String>) {
-        {
-            let mut r = self.refilling.lock().await;
-            if r.contains(&dc) {
-                return;
-            }
-            r.insert(dc);
+    async fn schedule_refill(&self, dc: i32) {
+        let mut r = self.refilling.lock().await;
+        if r.contains(&dc) {
+            return;
         }
-        let _ = (fallback_dst, worker_domains);
+        r.insert(dc);
     }
 
     pub async fn refill_now(
@@ -588,9 +564,7 @@ impl CfWorkerPool {
             return;
         }
         let pool = self.clone();
-        let cancel = self.cancel_token.clone();
         tokio::spawn(async move {
-            let _cancel = cancel;
             {
                 let map = pool.idle.lock().await;
                 let cur = map.get(&dc).map(|b| b.len()).unwrap_or(0);
@@ -629,7 +603,7 @@ impl CfWorkerPool {
         let query = format!("dst={}&dc={}", fallback_dst, dc);
         let path = format!("/apiws?{}", query);
         for worker_domain in self.available_domains(worker_domains).await {
-            match ws_connect_full_opts(
+            if let Ok(ws) = ws_connect_full_opts(
                 &worker_domain,
                 &worker_domain,
                 &path,
@@ -639,10 +613,7 @@ impl CfWorkerPool {
             )
             .await
             {
-                Ok(ws) => return Some((ws, worker_domain)),
-                Err(exc) => {
-                    self.report_failure(&worker_domain, &exc).await;
-                }
+                return Some((ws, worker_domain));
             }
         }
         None
@@ -672,10 +643,6 @@ impl CfWorkerPool {
             domains.shuffle(&mut rng);
         }
         domains
-    }
-
-    pub async fn report_failure(&self, _worker_domain: &str, _exc: &WsError) {
-        return;
     }
 
     pub async fn warmup(self: &Arc<Self>, dc_opt_map: &HashMap<i32, String>) {
@@ -729,7 +696,7 @@ impl ProxyPools {
     pub fn new(cancel_token: CancellationToken) -> Self {
         ProxyPools {
             ws: Arc::new(WsPool::new(cancel_token.clone())),
-            cf_worker: Arc::new(CfWorkerPool::new(cancel_token)),
+            cf_worker: Arc::new(CfWorkerPool::new()),
         }
     }
 
@@ -776,6 +743,7 @@ pub async fn bridge_ws<R, W>(
     R: AsyncReadExt + Unpin + Send + 'static,
     W: AsyncWriteExt + Unpin + Send + 'static,
 {
+    // setup
     let dc_tag = format!("DC{}{}", dc, if is_media { "m" } else { "" });
     let ws = Arc::new(ws);
     let last_activity = Arc::new(Mutex::new(std::time::Instant::now()));
@@ -799,11 +767,9 @@ pub async fn bridge_ws<R, W>(
                 _ = cancel_ping.notified() => return,
                 _ = interval.tick() => {
                     let idle = la_ping.lock().await.elapsed();
-                    if idle > BRIDGE_PING_INTERVAL {
-                        if ws_ping.send_ping().await.is_err() {
-                            cancel_ping.notify_waiters();
-                            return;
-                        }
+                    if idle > BRIDGE_PING_INTERVAL && ws_ping.send_ping().await.is_err() {
+                        cancel_ping.notify_waiters();
+                        return;
                     }
                 }
             }
@@ -938,11 +904,13 @@ pub async fn bridge_ws<R, W>(
         cancel_down.notify_waiters();
     });
 
+    // wait
     let _ = up_task.await;
     let _ = down_task.await;
     cancel.notify_waiters();
     ping_task.abort();
 
+    // result
     let close_reason = {
         let up_r = close_reason_up.lock().await.clone();
         let down_r = close_reason_down.lock().await.clone();
@@ -969,38 +937,8 @@ pub async fn bridge_ws<R, W>(
         elapsed
     );
 
+    // cleanup
     ws.close().await;
-}
-
-pub async fn bridge_ws_stream(
-    conn: TcpStream,
-    ws: RawWebSocket,
-    label: String,
-    dc: i32,
-    is_media: bool,
-    splitter: Option<MsgSplitter>,
-    clt_dec: TrackedStream,
-    clt_enc: TrackedStream,
-    tg_enc: TrackedStream,
-    tg_dec: TrackedStream,
-    cancel_token: CancellationToken,
-) {
-    let (conn_read, conn_write) = tokio::io::split(conn);
-    bridge_ws(
-        conn_read,
-        conn_write,
-        ws,
-        label,
-        dc,
-        is_media,
-        splitter,
-        clt_dec,
-        clt_enc,
-        tg_enc,
-        tg_dec,
-        cancel_token,
-    )
-    .await;
 }
 
 pub async fn bridge_tcp<CR, CW>(
@@ -1016,6 +954,7 @@ pub async fn bridge_tcp<CR, CW>(
     CR: AsyncReadExt + Unpin + Send + 'static,
     CW: AsyncWriteExt + Unpin + Send + 'static,
 {
+    // setup
     let (mut r_read, mut r_write) = remote.split();
 
     let clt_dec = Arc::new(Mutex::new(clt_dec));
@@ -1031,6 +970,7 @@ pub async fn bridge_tcp<CR, CW>(
     let tg_enc_up = tg_enc.clone();
     let up = async move {
         let mut buf = vec![0u8; 131072];
+        // loop
         loop {
             let n = tokio::select! {
                 _ = cancel_token_up.cancelled() => break,
@@ -1079,31 +1019,9 @@ pub async fn bridge_tcp<CR, CW>(
         cancel_down.notify_waiters();
     };
 
+    // result
     tokio::join!(up, down);
     let _ = (clt_dec, clt_enc, tg_enc, tg_dec);
-}
-
-pub async fn bridge_tcp_stream(
-    client: TcpStream,
-    remote: TcpStream,
-    clt_dec: TrackedStream,
-    clt_enc: TrackedStream,
-    tg_enc: TrackedStream,
-    tg_dec: TrackedStream,
-    cancel_token: CancellationToken,
-) {
-    let (c_read, c_write) = tokio::io::split(client);
-    bridge_tcp(
-        c_read,
-        c_write,
-        remote,
-        clt_dec,
-        clt_enc,
-        tg_enc,
-        tg_dec,
-        cancel_token,
-    )
-    .await;
 }
 
 pub async fn tcp_fallback<R, W>(
@@ -1283,13 +1201,12 @@ async fn cfproxy_acquire_ws(
 
     match ws {
         Some(w) => {
-            if !chosen_domain.is_empty() {
-                if crate::balancer::BALANCER
+            if !chosen_domain.is_empty()
+                && crate::balancer::BALANCER
                     .write()
                     .update_domain_for_dc(dc, &chosen_domain)
-                {
-                    linfo!(" CF домен для DC{} -> {}", dc, chosen_domain);
-                }
+            {
+                linfo!(" CF домен для DC{} -> {}", dc, chosen_domain);
             }
             Some((w, chosen_domain))
         }
@@ -1334,10 +1251,7 @@ where
 
     // workers-ws
     if use_worker {
-        let pooled = pools
-            .cf_worker
-            .get(dc, fallback_dst.clone(), worker_domains.clone())
-            .await;
+        let pooled = pools.cf_worker.get(dc).await;
         let worker_ws = if let Some((ws, worker_domain)) = pooled {
             linfo!(
                 "[{}] DC{}{} -> CF worker pool hit via {} for {}",
@@ -1381,7 +1295,6 @@ where
                         break;
                     }
                     Err(exc) => {
-                        pools.cf_worker.report_failure(&worker_domain, &exc).await;
                         lwarn!(
                             "[{}] DC{}{} CF worker {} failed: {}",
                             label,
@@ -1569,19 +1482,18 @@ pub async fn handle_client(
             }
         }
         if first[0] == faketls::TLS_RECORD_HANDSHAKE {
-            match faketls::server_handshake(conn, first[0], &secret_bytes, &masking, &label).await {
-                Some(plain) => {
-                    serve_core(
-                        &pools,
-                        plain.read,
-                        plain.write,
-                        label,
-                        secret_bytes,
-                        cancel_token,
-                    )
-                    .await;
-                }
-                None => {}
+            if let Some(plain) =
+                faketls::server_handshake(conn, first[0], &secret_bytes, &masking, &label).await
+            {
+                serve_core(
+                    &pools,
+                    plain.read,
+                    plain.write,
+                    label,
+                    secret_bytes,
+                    cancel_token,
+                )
+                .await;
             }
             return;
         } else {

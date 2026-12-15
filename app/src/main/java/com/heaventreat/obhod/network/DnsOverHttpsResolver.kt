@@ -139,12 +139,14 @@ internal object DnsOverHttpsResolver {
         preferredSni: Boolean?,
         deadlineNanos: Long
     ): DohResult? {
+        // guard
         if (endpoints.isEmpty()) return null
         val completion = ExecutorCompletionService<DohResult?>(hedgedExecutor)
         val futures = mutableListOf<Future<DohResult?>>()
         var nextEndpoint = 0
         var inFlight = 0
 
+        // launch
         fun launchNext(): Boolean {
             if (nextEndpoint >= endpoints.size || inFlight >= MAX_PARALLEL_QUERIES) {
                 return false
@@ -178,6 +180,7 @@ internal object DnsOverHttpsResolver {
             return true
         }
 
+        // run
         try {
             launchNext()
             var hedgeAt = System.nanoTime() +

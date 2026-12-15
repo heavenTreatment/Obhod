@@ -29,17 +29,15 @@ static void *stop_watcher(void *arg) {
             pthread_mutex_unlock(&proxy_mutex);
             return NULL;
         }
-        const int fd = server_fd;
-        pthread_mutex_unlock(&proxy_mutex);
-        if (fd >= 0) {
-            pthread_mutex_lock(&proxy_mutex);
-            if (generation == start_generation && server_fd >= 0) {
-                shutdown(server_fd, SHUT_RDWR);
-                server_fd = -1;
-            }
+        int fd = __atomic_load_n(&server_fd, __ATOMIC_ACQUIRE);
+        if (fd >= 0 && __atomic_compare_exchange_n(&server_fd, &fd, -1, 0,
+                                                    __ATOMIC_ACQ_REL,
+                                                    __ATOMIC_ACQUIRE)) {
+            shutdown(fd, SHUT_RDWR);
             pthread_mutex_unlock(&proxy_mutex);
             return NULL;
         }
+        pthread_mutex_unlock(&proxy_mutex);
         usleep(5000);
     }
     return NULL;
@@ -162,7 +160,7 @@ Java_com_heaventreat_obhod_proxy_ByeDpiEngine_startProxy(
         goto cleanup;
     }
     proxy_running = 1;
-    server_fd = -1;
+    __atomic_store_n(&server_fd, -1, __ATOMIC_RELEASE);
     ++start_generation;
     pthread_mutex_unlock(&proxy_mutex);
 
@@ -172,7 +170,7 @@ Java_com_heaventreat_obhod_proxy_ByeDpiEngine_startProxy(
 
     pthread_mutex_lock(&proxy_mutex);
     proxy_running = 0;
-    server_fd = -1;
+    __atomic_store_n(&server_fd, -1, __ATOMIC_RELEASE);
     stop_requested = 0;
     ++start_generation;
     pthread_mutex_unlock(&proxy_mutex);
@@ -189,11 +187,17 @@ Java_com_heaventreat_obhod_proxy_ByeDpiEngine_stopProxy(JNIEnv *env, jclass claz
     (void) env;
     (void) clazz;
     pthread_mutex_lock(&proxy_mutex);
-    stop_requested = 1;
-    if (server_fd >= 0) {
-        shutdown(server_fd, SHUT_RDWR);
-        server_fd = -1;
+    if (!proxy_running) {
         pthread_mutex_unlock(&proxy_mutex);
+        return;
+    }
+    stop_requested = 1;
+    int fd = __atomic_load_n(&server_fd, __ATOMIC_ACQUIRE);
+    if (fd >= 0 && __atomic_compare_exchange_n(&server_fd, &fd, -1, 0,
+                                                __ATOMIC_ACQ_REL,
+                                                __ATOMIC_ACQUIRE)) {
+        pthread_mutex_unlock(&proxy_mutex);
+        shutdown(fd, SHUT_RDWR);
         return;
     }
     const unsigned int generation = start_generation;

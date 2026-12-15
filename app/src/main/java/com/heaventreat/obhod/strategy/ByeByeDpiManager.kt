@@ -3,10 +3,13 @@ package com.heaventreat.obhod.strategy
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Process
+import com.heaventreat.obhod.diagnostics.ActivityDiagnosticReport
 import com.heaventreat.obhod.logging.AppLog
-import com.heaventreat.obhod.vpn.service.ByeDpiEngineService
 import com.heaventreat.obhod.vpn.VpnPreferences
+import com.heaventreat.obhod.vpn.service.ByeDpiEngineService
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -14,7 +17,7 @@ import java.net.Socket
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.ceil
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,13 +32,51 @@ internal object ByeByeDpiManager {
     private const val PROGRESS_KEY = "byebye_auto_progress"
     private const val PROGRESS_STATE_KEY = "byebye_auto_progress_state"
     private const val CACHE_TTL_MS = 12 * 60 * 60 * 1000L
-    private const val ACCEPT_RATIO = 5.0 / 6.0
-    private const val SOCKS_PORT = 10800
-    @Volatile private var probeRunActive = false
+    private const val DEAD_SITE_AFTER_CANDIDATES = 8
+    internal const val SOCKS_PORT = 10800
+
+    @Volatile
+    private var probeRunActive = false
     private var probeEngineRunning = false
     private var activeProbePort = 0
 
-    data class Outcome(val ok: Boolean, val message: String)
+    enum class OutcomeKind(val rank: Int) {
+        FAILED(0),
+        PARTIAL(1),
+        GOOD(2)
+    }
+
+    data class CandidateEvaluation(
+        val id: String,
+        val cost: Int,
+        val passed: Int,
+        val total: Int,
+        val rescued: Int,
+        val preserved: Int,
+        val degraded: Int,
+        val latencyMs: Long,
+        val kind: OutcomeKind,
+        val arguments: List<String>
+    ) {
+        fun isBetterThan(other: CandidateEvaluation): Boolean {
+            if (kind.rank != other.kind.rank) return kind.rank > other.kind.rank
+            val selfRescuedAny = if (rescued > 0) 1 else 0
+            val otherRescuedAny = if (other.rescued > 0) 1 else 0
+            if (selfRescuedAny != otherRescuedAny) return selfRescuedAny > otherRescuedAny
+            if (passed != other.passed) return passed > other.passed
+            if (degraded != other.degraded) return degraded < other.degraded
+            if (rescued != other.rescued) return rescued > other.rescued
+            if (latencyMs != other.latencyMs) return latencyMs < other.latencyMs
+            return cost < other.cost
+        }
+    }
+
+    data class Outcome(
+        val ok: Boolean,
+        val message: String,
+        val selection: Selection? = null
+    )
+
     data class Progress(
         val totalCandidates: Int,
         val successfulCandidates: Int,
@@ -57,11 +98,28 @@ internal object ByeByeDpiManager {
         val failurePercent: Int get() = if (checked == 0) 0 else failed * 100 / checked
     }
 
-    internal fun isSuccessfulScore(score: Int, maximum: Int): Boolean =
-        maximum > 0 && score >= ceil(maximum * ACCEPT_RATIO).toInt()
+    internal fun requiredSites(availableSites: Int): Int {
+        if (availableSites <= 0) return 0
+        val quorum = (availableSites * 2 + 2) / 3
+        return quorum.coerceAtLeast(minOf(2, availableSites)).coerceAtMost(availableSites)
+    }
 
-    internal fun shouldStopEarly(fullAnalysis: Boolean, score: Int, maximum: Int): Boolean =
-        !fullAnalysis && isSuccessfulScore(score, maximum)
+    internal fun classifyOutcome(
+        passed: Int,
+        required: Int,
+        degraded: Int,
+        rescued: Int,
+        baselineBlockedActive: Int
+    ): OutcomeKind = when {
+        passed <= 0 -> OutcomeKind.FAILED
+        degraded == 0 && passed >= required && (baselineBlockedActive == 0 || rescued > 0) ->
+            OutcomeKind.GOOD
+
+        else -> OutcomeKind.PARTIAL
+    }
+
+    internal fun shouldStopEarly(fullAnalysis: Boolean, kind: OutcomeKind): Boolean =
+        !fullAnalysis && kind == OutcomeKind.GOOD
 
     internal fun shouldRecoverInterruptedProbe(
         persistedRunning: Boolean,
@@ -97,7 +155,7 @@ internal object ByeByeDpiManager {
         return if (winner.isBlank()) {
             "Рабочая стратегия не найдена · ${scores.length()}/${config.candidates.size} проверено · $time"
         } else {
-            "ByeByeDPI: $winner · ${result.optInt("score")}/$total · $time"
+            "ByeByeDPI: $winner · ${result.optInt("score")}/$total сайтов · $time"
         }
     }
 
@@ -116,12 +174,18 @@ internal object ByeByeDpiManager {
         val scores = result.optJSONObject("scores") ?: return null
         val checked = scores.length()
         if (checked == 0) return null
-        val successful = scores.keys().asSequence()
-            .count { isSuccessfulScore(scores.optInt(it), result.optInt("total", 0)) }
+        val outcomes = result.optJSONObject("outcomes")
+        val totalSites = result.optInt("total", config.sites.size)
+        val required = requiredSites(totalSites)
+        val successful = if (outcomes != null) {
+            outcomes.keys().asSequence().count { outcomes.optString(it) == OutcomeKind.GOOD.name }
+        } else {
+            scores.keys().asSequence().count { scores.optInt(it) >= required && required > 0 }
+        }
         return Progress(
             totalCandidates = config.candidates.size,
             successfulCandidates = successful,
-            failedCandidates = checked - successful,
+            failedCandidates = (checked - successful).coerceAtLeast(0),
             currentCandidate = null,
             isRunning = false
         )
@@ -161,6 +225,7 @@ internal object ByeByeDpiManager {
     fun select(
         context: Context,
         networkKey: String,
+        isCancelled: () -> Boolean = { false },
         onProgress: (String) -> Unit = {}
     ): Selection {
         val config = AutoStrategyProbe.loadConfig(context)
@@ -171,17 +236,16 @@ internal object ByeByeDpiManager {
                 return it
             }
         }
-        return runProbes(context, networkKey, config, fullAnalysis, onProgress)
+        return runProbes(context, networkKey, config, fullAnalysis, isCancelled, onProgress)
             ?: error("ByeByeDPI: стратегии не прошли проверку на тестовых сайтах")
     }
 
-    /** True when the last selected strategy is still valid and can be reused without probing. */
     fun hasCachedSelection(context: Context): Boolean {
         val config = runCatching { AutoStrategyProbe.loadConfig(context) }.getOrNull() ?: return false
         val raw = prefs(context).getString(LAST_KEY, null) ?: return false
         val selection = parse(raw) ?: return false
         return selection.version == config.version &&
-            System.currentTimeMillis() - selection.selectedAt <= CACHE_TTL_MS
+                System.currentTimeMillis() - selection.selectedAt <= CACHE_TTL_MS
     }
 
     fun proxyArguments(selection: Selection, port: Int = SOCKS_PORT): Array<String> =
@@ -193,19 +257,25 @@ internal object ByeByeDpiManager {
                 Intent(context, ByeDpiEngineService::class.java).setAction(ByeDpiEngineService.ACTION_STOP)
             )
         }
-        awaitPortClosed(port, 2_000L)
-        awaitEngineProcessExit(context, 2_000L)
+        if (port > 0 && !awaitPortClosed(port, 2_000L)) {
+            killEngineProcess(context)
+        }
     }
 
     fun reselect(
         context: Context,
         networkKey: String,
+        isCancelled: () -> Boolean = { false },
         onProgress: (String) -> Unit = {}
     ): Outcome {
         clear(context)
         return try {
-            val selection = select(context, networkKey, onProgress)
-            Outcome(true, "ByeByeDPI: выбрана ${selection.winnerId} (${selection.score}/${selection.total})")
+            val selection = select(context, networkKey, isCancelled, onProgress)
+            Outcome(
+                true,
+                "ByeByeDPI: выбрана ${selection.winnerId} (${selection.score}/${selection.total})",
+                selection
+            )
         } catch (error: Exception) {
             Outcome(false, error.message ?: "ByeByeDPI: не удалось подобрать стратегию")
         }
@@ -216,52 +286,167 @@ internal object ByeByeDpiManager {
         networkKey: String,
         config: Config,
         fullAnalysis: Boolean,
+        isCancelled: () -> Boolean,
         onProgress: (String) -> Unit
     ): Selection? {
-        val executor = Executors.newFixedThreadPool(config.concurrency.coerceIn(1, 8))
+        stopEngineService(context)
+        val executor = Executors.newFixedThreadPool(config.concurrency.coerceIn(1, 8)) { runnable ->
+            Thread(runnable, "byedpi-probe").apply { isDaemon = true }
+        }
+        val network = context.getSystemService(ConnectivityManager::class.java)
+            ?.let(ActivityDiagnosticReport::underlyingNetwork)
+        val dnsCache = ConcurrentHashMap<String, List<InetAddress>>()
+
         probeRunActive = true
         try {
             report(
                 context,
                 onProgress,
-                "ByeByeDPI: проверяю ${config.candidates.size} оригинальных стратегий на ${config.sites.size} сайтах…"
+                "ByeByeDPI: замеряю базовую доступность ${config.sites.size} сайтов…"
             )
+            val baselineReport = AutoStrategyProbe.checkSites(
+                port = null,
+                config = config,
+                executor = executor,
+                network = network,
+                dnsCache = dnsCache,
+                isCancelled = isCancelled
+            )
+            if (isCancelled()) return null
+            val baselineStates = BooleanArray(config.sites.size) { index ->
+                baselineReport.siteResults[index]?.passed == true
+            }
+            val baselinePassedCount = baselineStates.count { it }
+            AppLog.i(TAG, "Базовая доступность без обхода: $baselinePassedCount/${config.sites.size}")
+
             val scores = LinkedHashMap<String, Int>()
-            val maximum = config.sites.size * config.requests.coerceAtLeast(1)
-            var winner: Candidate? = null
-            var winnerScore = 0
+            val outcomes = LinkedHashMap<String, OutcomeKind>()
+            val everPassed = BooleanArray(config.sites.size)
+            val failStreak = IntArray(config.sites.size)
+            var best: CandidateEvaluation? = null
+
             for ((index, candidate) in config.candidates.withIndex()) {
-                saveProgress(context, config.candidates.size, scores, candidate.id, 0f, maximum)
-                report(context, onProgress, "ByeByeDPI: ${index + 1}/${config.candidates.size} ${candidate.id}")
-                val score = probeCandidate(context, candidate, config, executor) { candidateProgress ->
+                if (isCancelled()) return null
+                val activeIndices = if (fullAnalysis) {
+                    config.sites.indices.toList()
+                } else {
+                    config.sites.indices.filter { siteIdx ->
+                        baselineStates[siteIdx] ||
+                                everPassed[siteIdx] ||
+                                failStreak[siteIdx] < DEAD_SITE_AFTER_CANDIDATES
+                    }
+                }
+                val effectiveActive = activeIndices.ifEmpty { config.sites.indices.toList() }
+                val required = requiredSites(effectiveActive.size)
+                val baselineBlockedActive = effectiveActive.count { !baselineStates[it] }
+
+                saveProgress(context, config.candidates.size, outcomes, candidate.id, 0f)
+                report(
+                    context,
+                    onProgress,
+                    "ByeByeDPI: ${index + 1}/${config.candidates.size} ${candidate.id}"
+                )
+
+                val probeReport = probeCandidate(
+                    context = context,
+                    candidate = candidate,
+                    config = config,
+                    executor = executor,
+                    activeIndices = effectiveActive,
+                    baselineStates = baselineStates,
+                    requiredSites = required,
+                    bestPassedSoFar = best?.passed ?: 0,
+                    earlyStop = !fullAnalysis,
+                    network = network,
+                    dnsCache = dnsCache,
+                    isCancelled = isCancelled
+                ) { candidateProgress ->
                     saveProgress(
                         context,
                         config.candidates.size,
-                        scores,
+                        outcomes,
                         candidate.id,
-                        candidateProgress,
-                        maximum
+                        candidateProgress
                     )
                 }
-                scores[candidate.id] = score
-                saveProgress(context, config.candidates.size, scores, null, 0f, maximum)
-                if (score > winnerScore || (score == winnerScore && score > 0 && candidate.cost < (winner?.cost ?: Int.MAX_VALUE))) {
-                    winner = candidate
-                    winnerScore = score
+
+                var rescued = 0
+                var preserved = 0
+                var degraded = 0
+                for (siteIdx in config.sites.indices) {
+                    val siteResult = probeReport.siteResults[siteIdx]
+                    val passedSite = siteResult?.passed == true
+                    val wasBaseline = baselineStates[siteIdx]
+                    if (siteResult != null) {
+                        if (passedSite) {
+                            everPassed[siteIdx] = true
+                            failStreak[siteIdx] = 0
+                            if (wasBaseline) preserved++ else rescued++
+                        } else {
+                            failStreak[siteIdx]++
+                            if (wasBaseline) degraded++
+                        }
+                    } else if (wasBaseline) {
+                    }
                 }
-                report(context, onProgress, "ByeByeDPI: ${candidate.id} — $score/$maximum")
-                if (shouldStopEarly(fullAnalysis, score, maximum)) break
+
+                val kind = classifyOutcome(
+                    passed = probeReport.passedCount,
+                    required = required,
+                    degraded = degraded,
+                    rescued = rescued,
+                    baselineBlockedActive = baselineBlockedActive
+                )
+                val evaluation = CandidateEvaluation(
+                    id = candidate.id,
+                    cost = candidate.cost,
+                    passed = probeReport.passedCount,
+                    total = config.sites.size,
+                    rescued = rescued,
+                    preserved = preserved,
+                    degraded = degraded,
+                    latencyMs = probeReport.latencyMs,
+                    kind = kind,
+                    arguments = candidate.arguments
+                )
+
+                scores[candidate.id] = evaluation.passed
+                outcomes[candidate.id] = kind
+                saveProgress(context, config.candidates.size, outcomes, null, 0f)
+
+                if (best == null || evaluation.isBetterThan(best)) {
+                    best = evaluation
+                }
+
+                report(
+                    context,
+                    onProgress,
+                    "ByeByeDPI: ${candidate.id} — ${evaluation.passed}/${config.sites.size} " +
+                            "(спасено $rescued, потерь $degraded)"
+                )
+                if (shouldStopEarly(fullAnalysis, kind)) break
             }
-            val chosen = winner ?: run {
-                saveResult(context, config.version, networkKey, maximum, scores)
+
+            val chosen = best?.takeIf { it.passed > 0 } ?: run {
+                saveResult(context, config.version, networkKey, config.sites.size, scores, outcomes)
                 return null
             }
             val selection = Selection(
-                config.version, networkKey, chosen.id, winnerScore, maximum,
-                System.currentTimeMillis(), chosen.arguments, scores
+                version = config.version,
+                networkKey = networkKey,
+                winnerId = chosen.id,
+                score = chosen.passed,
+                total = config.sites.size,
+                selectedAt = System.currentTimeMillis(),
+                arguments = chosen.arguments,
+                scores = scores
             )
-            save(context, selection)
-            report(context, onProgress, "ByeByeDPI: выбрана ${chosen.id} ($winnerScore/$maximum)")
+            save(context, selection, outcomes)
+            report(
+                context,
+                onProgress,
+                "ByeByeDPI: выбрана ${chosen.id} (${chosen.passed}/${config.sites.size} сайтов)"
+            )
             return selection
         } finally {
             executor.shutdownNow()
@@ -278,8 +463,16 @@ internal object ByeByeDpiManager {
         candidate: Candidate,
         config: Config,
         executor: java.util.concurrent.ExecutorService,
+        activeIndices: List<Int>,
+        baselineStates: BooleanArray,
+        requiredSites: Int,
+        bestPassedSoFar: Int,
+        earlyStop: Boolean,
+        network: Network?,
+        dnsCache: ConcurrentHashMap<String, List<InetAddress>>,
+        isCancelled: () -> Boolean,
         onProgress: (Float) -> Unit
-    ): Int {
+    ): AutoStrategyProbe.ProbeReport {
         stopEngine(context)
         val port = freePort()
         val args = listOf("byedpi", "--ip", "127.0.0.1", "--port", port.toString()) + candidate.arguments
@@ -292,13 +485,26 @@ internal object ByeByeDpiManager {
             activeProbePort = port
             if (!waitForSocks(port, 4_000)) {
                 AppLog.w(TAG, "${candidate.id}: ByeByeDPI SOCKS5 did not become ready")
-                0
+                AutoStrategyProbe.ProbeReport(emptyMap(), 0, 0, 0L)
             } else {
-                AutoStrategyProbe.checkSites(port, config, executor, onProgress)
+                AutoStrategyProbe.checkSites(
+                    port = port,
+                    config = config,
+                    executor = executor,
+                    siteIndices = activeIndices,
+                    baselineStates = baselineStates,
+                    requiredSites = requiredSites,
+                    bestPassedSoFar = bestPassedSoFar,
+                    earlyStop = earlyStop,
+                    network = network,
+                    dnsCache = dnsCache,
+                    isCancelled = isCancelled,
+                    onProgress = onProgress
+                )
             }
         } catch (error: Exception) {
             AppLog.w(TAG, "${candidate.id}: probe failed", error)
-            0
+            AutoStrategyProbe.ProbeReport(emptyMap(), 0, 0, 0L)
         } finally {
             stopEngine(context)
         }
@@ -311,32 +517,35 @@ internal object ByeByeDpiManager {
         activeProbePort = 0
     }
 
-    private fun awaitPortClosed(port: Int, timeoutMs: Long) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (port > 0 && System.currentTimeMillis() < deadline) {
-            val listening = runCatching {
-                Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 100) }
-                true
-            }.getOrDefault(false)
-            if (!listening) return
-            Thread.sleep(50)
-        }
-    }
-
-    private fun awaitEngineProcessExit(context: Context, timeoutMs: Long) {
-        val activityManager = context.getSystemService(ActivityManager::class.java)
-        val processName = "${context.packageName}:byedpi"
+    private fun awaitPortClosed(port: Int, timeoutMs: Long): Boolean {
+        if (port <= 0) return true
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
-            val process = activityManager.runningAppProcesses.orEmpty()
-                .firstOrNull { it.processName == processName }
-            if (process == null) return
-            Thread.sleep(50)
+            if (!isPortListening(port)) return true
+            try {
+                Thread.sleep(50)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
         }
+        return !isPortListening(port)
+    }
+
+    private fun isPortListening(port: Int): Boolean = runCatching {
+        Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 100) }
+        true
+    }.getOrDefault(false)
+
+    private fun killEngineProcess(context: Context) {
+        val activityManager = context.getSystemService(ActivityManager::class.java)
+        val processName = "${context.packageName}:byedpi"
+        engineProcess(activityManager, processName)?.let { Process.killProcess(it.pid) }
+    }
+
+    private fun engineProcess(activityManager: ActivityManager, processName: String) =
         activityManager.runningAppProcesses.orEmpty()
             .firstOrNull { it.processName == processName }
-            ?.let { Process.killProcess(it.pid) }
-    }
 
     private fun waitForSocks(port: Int, timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
@@ -345,11 +554,19 @@ internal object ByeByeDpiManager {
                 Socket().use { socket ->
                     socket.connect(InetSocketAddress("127.0.0.1", port), 250)
                     socket.soTimeout = 250
-                    socket.getOutputStream().write(byteArrayOf(5, 1, 0))
-                    return socket.getInputStream().read() == 5 && socket.getInputStream().read() == 0
+                    val output = socket.getOutputStream()
+                    output.write(byteArrayOf(5, 1, 0))
+                    output.flush()
+                    val input = socket.getInputStream()
+                    return input.read() == 5 && input.read() == 0
                 }
             } catch (_: Exception) {
-                Thread.sleep(80)
+                try {
+                    Thread.sleep(80)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return false
+                }
             }
         }
         return false
@@ -367,16 +584,15 @@ internal object ByeByeDpiManager {
     private fun saveProgress(
         context: Context,
         totalCandidates: Int,
-        scores: Map<String, Int>,
+        outcomes: Map<String, OutcomeKind>,
         currentCandidate: String?,
-        currentProgress: Float,
-        maximum: Int
+        currentProgress: Float
     ) {
-        val successful = scores.values.count { isSuccessfulScore(it, maximum) }
+        val successful = outcomes.values.count { it == OutcomeKind.GOOD }
         val progress = JSONObject().apply {
             put("totalCandidates", totalCandidates)
             put("successfulCandidates", successful)
-            put("failedCandidates", scores.size - successful)
+            put("failedCandidates", outcomes.size - successful)
             put("currentCandidate", currentCandidate)
             put("currentProgress", currentProgress)
             put("isRunning", true)
@@ -406,12 +622,26 @@ internal object ByeByeDpiManager {
         return selection
     }
 
-    private fun save(context: Context, selection: Selection) {
-        val value = resultJson(selection).toString()
-        prefs(context).edit().putString(PREFIX + selection.networkKey, value).putString(LAST_KEY, value).apply()
+    private fun save(
+        context: Context,
+        selection: Selection,
+        outcomes: Map<String, OutcomeKind>
+    ) {
+        val value = resultJson(selection, outcomes).toString()
+        prefs(context).edit()
+            .putString(PREFIX + selection.networkKey, value)
+            .putString(LAST_KEY, value)
+            .apply()
     }
 
-    private fun saveResult(context: Context, version: Int, networkKey: String, total: Int, scores: Map<String, Int>) {
+    private fun saveResult(
+        context: Context,
+        version: Int,
+        networkKey: String,
+        total: Int,
+        scores: Map<String, Int>,
+        outcomes: Map<String, OutcomeKind>
+    ) {
         val value = JSONObject().apply {
             put("version", version)
             put("networkKey", networkKey)
@@ -420,11 +650,15 @@ internal object ByeByeDpiManager {
             put("total", total)
             put("selectedAt", System.currentTimeMillis())
             put("scores", JSONObject(scores))
+            put("outcomes", JSONObject(outcomes.mapValues { it.value.name }))
         }
         prefs(context).edit().putString(LAST_KEY, value.toString()).apply()
     }
 
-    private fun resultJson(selection: Selection) = JSONObject().apply {
+    private fun resultJson(
+        selection: Selection,
+        outcomes: Map<String, OutcomeKind>
+    ) = JSONObject().apply {
         put("version", selection.version)
         put("networkKey", selection.networkKey)
         put("winnerId", selection.winnerId)
@@ -433,6 +667,7 @@ internal object ByeByeDpiManager {
         put("selectedAt", selection.selectedAt)
         put("arguments", JSONArray(selection.arguments))
         put("scores", JSONObject(selection.scores))
+        put("outcomes", JSONObject(outcomes.mapValues { it.value.name }))
     }
 
     private fun parse(raw: String): Selection? = runCatching {

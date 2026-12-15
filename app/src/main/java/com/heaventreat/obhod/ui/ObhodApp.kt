@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 
 package com.heaventreat.obhod.ui
+
+import com.heaventreat.obhod.ui.component.ObhodDockFade
 import com.heaventreat.obhod.ui.component.ObhodNavigationBar
 import com.heaventreat.obhod.ui.component.ObhodNavigationRail
 import com.heaventreat.obhod.ui.component.ProxyDialog
@@ -8,7 +10,6 @@ import com.heaventreat.obhod.ui.component.TacticHelpDialog
 import com.heaventreat.obhod.ui.screen.HomeScreen
 import com.heaventreat.obhod.ui.screen.LogsScreen
 import com.heaventreat.obhod.ui.screen.SourceScreen
-import com.heaventreat.obhod.ui.theme.ObhodTheme
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -49,10 +50,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.heaventreat.obhod.diagnostics.TransferTestConfig
 import com.heaventreat.obhod.R
 import com.heaventreat.obhod.strategy.ByeByeDpiManager
 import com.heaventreat.obhod.update.model.AppUpdate
@@ -83,9 +84,6 @@ internal fun ObhodApp(
     batteryOptimizationIgnored: Boolean,
     onRequestBatteryOptimization: () -> Unit,
     onExportDiagnosticReport: (String) -> Unit,
-    transferTestRunning: Boolean,
-    transferTestStatus: String,
-    onRunTransferTest: (TransferTestConfig) -> Unit,
     autoSelectionStatus: String,
     autoSelectionProgress: ByeByeDpiManager.Progress?,
     byeByeDpiFullAnalysis: Boolean,
@@ -93,7 +91,7 @@ internal fun ObhodApp(
     onRunAutoSelection: () -> Unit,
     availableUpdate: AppUpdate?,
     updateDownloadProgress: UpdateDownloadProgress?,
-    onRemindUpdateLater: (AppUpdate) -> Unit,
+    onRemindUpdateLater: () -> Unit,
     onDownloadUpdate: (AppUpdate) -> Unit,
     onOpenUpdateGitHub: (AppUpdate) -> Unit,
     onDismissUpdateDownload: () -> Unit
@@ -137,16 +135,16 @@ internal fun ObhodApp(
                 AnimatedVisibility(
                     visible = updateDownloadProgress != null,
                     enter = fadeIn(animationSpec = tween(220)) +
-                        expandVertically(
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessLow
-                            )
-                        ),
+                            expandVertically(
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessLow
+                                )
+                            ),
                     exit = fadeOut(animationSpec = tween(150)) +
-                        shrinkVertically(
-                            animationSpec = spring(stiffness = Spring.StiffnessMedium)
-                        )
+                            shrinkVertically(
+                                animationSpec = spring(stiffness = Spring.StiffnessMedium)
+                            )
                 ) {
                     Column(Modifier.statusBarsPadding()) {
                         updateDownloadProgress?.let {
@@ -201,14 +199,14 @@ internal fun ObhodApp(
 
                             ObhodTab.Logs -> LogsScreen(
                                 onCopyText = copyText,
-                                onExportDiagnosticReport = onExportDiagnosticReport,
-                                vpnRunning = vpnRunning,
-                                transferTestRunning = transferTestRunning,
-                                transferTestStatus = transferTestStatus,
-                                onRunTransferTest = onRunTransferTest
+                                onExportDiagnosticReport = onExportDiagnosticReport
                             )
+
                             ObhodTab.Source -> SourceScreen()
                         }
+                    }
+                    if (!useNavigationRail) {
+                        ObhodDockFade(Modifier.align(Alignment.BottomCenter))
                     }
                     if (showHelp) {
                         TacticHelpDialog(
@@ -252,7 +250,7 @@ internal fun ObhodApp(
                     ) {
                         UpdatePromptDialog(
                             update = availableUpdate,
-                            onRemindLater = { onRemindUpdateLater(availableUpdate) },
+                            onRemindLater = onRemindUpdateLater,
                             onDownload = { onDownloadUpdate(availableUpdate) },
                             onOpenGitHub = { onOpenUpdateGitHub(availableUpdate) }
                         )

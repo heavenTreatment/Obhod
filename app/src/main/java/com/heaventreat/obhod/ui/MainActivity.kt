@@ -7,7 +7,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.net.ConnectivityManager
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
@@ -27,9 +26,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.heaventreat.obhod.diagnostics.ConnectivitySelfTest
 import com.heaventreat.obhod.diagnostics.ActivityDiagnosticReport
-import com.heaventreat.obhod.diagnostics.TransferTestConfig
 import com.heaventreat.obhod.logging.AppLog
 import com.heaventreat.obhod.strategy.ByeByeDpiManager
 import com.heaventreat.obhod.strategy.StrategyProfiles
@@ -39,6 +36,7 @@ import com.heaventreat.obhod.update.repository.GitHubUpdateRepository
 import com.heaventreat.obhod.update.model.UpdateDownloadProgress
 import com.heaventreat.obhod.update.model.UpdateDownloadStage
 import com.heaventreat.obhod.update.download.UpdateDownloader
+import com.heaventreat.obhod.update.install.UpdateInstallFlow
 import com.heaventreat.obhod.update.preferences.UpdatePreferences
 import com.heaventreat.obhod.vpn.service.ObhodVpnService
 import com.heaventreat.obhod.vpn.VpnPreferences
@@ -49,7 +47,6 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
 class MainActivity : AppCompatActivity() {
@@ -58,8 +55,6 @@ class MainActivity : AppCompatActivity() {
     private var selectedStrategyIndex by mutableIntStateOf(0)
     private var batteryOptimizationIgnored by mutableStateOf(false)
     private var pendingDiagnosticReport: String? = null
-    private var transferTestRunning by mutableStateOf(false)
-    private var transferTestStatus by mutableStateOf("")
     private var autoSelectionStatus by mutableStateOf("")
     private var autoSelectionProgress by mutableStateOf<ByeByeDpiManager.Progress?>(null)
     private var byeByeDpiFullAnalysis by mutableStateOf(false)
@@ -190,9 +185,6 @@ class MainActivity : AppCompatActivity() {
                     batteryOptimizationIgnored = batteryOptimizationIgnored,
                     onRequestBatteryOptimization = ::requestBatteryOptimizationExemption,
                     onExportDiagnosticReport = ::requestDiagnosticReport,
-                    transferTestRunning = transferTestRunning,
-                    transferTestStatus = transferTestStatus,
-                    onRunTransferTest = ::runTransferTest,
                     autoSelectionStatus = autoSelectionStatus,
                     autoSelectionProgress = autoSelectionProgress,
                     byeByeDpiFullAnalysis = byeByeDpiFullAnalysis,
@@ -210,15 +202,27 @@ class MainActivity : AppCompatActivity() {
         refreshState()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                updateDownloadProgress = withContext(Dispatchers.IO) {
-                    UpdateDownloader.progress(this@MainActivity)
+                UpdateInstallFlow.pendingConfirmation.collect {
+                    if (it != null) {
+                        launchPendingUpdateConfirmation()
+                    }
                 }
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
-                    delay(1000)
                     refreshState()
-                    updateDownloadProgress = withContext(Dispatchers.IO) {
+                    val progress = withContext(Dispatchers.IO) {
                         UpdateDownloader.progress(this@MainActivity)
                     }
+                    updateDownloadProgress = progress
+                    if (progress?.stage == UpdateDownloadStage.INSTALLING) {
+                        launch(Dispatchers.IO) {
+                            UpdateInstallFlow.ensureInstallStarted(this@MainActivity)
+                        }
+                    }
+                    delay(1000)
                 }
             }
         }
@@ -254,8 +258,29 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        UpdateInstallFlow.setForegroundActive(true)
         refreshBatteryOptimizationState()
         refreshState()
+        launchPendingUpdateConfirmation()
+    }
+
+    override fun onPause() {
+        UpdateInstallFlow.setForegroundActive(false)
+        super.onPause()
+    }
+
+    private fun launchPendingUpdateConfirmation() {
+        val confirmationIntent = UpdateInstallFlow.consumePendingConfirmation() ?: return
+        try {
+            startActivity(Intent(confirmationIntent))
+        } catch (error: Exception) {
+            AppLog.e("AppUpdate", "Не удалось открыть системный установщик обновления", error)
+            Toast.makeText(
+                this,
+                "Нажмите на уведомление об обновлении, чтобы установить APK",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun refreshBatteryOptimizationState() {
@@ -299,67 +324,6 @@ class MainActivity : AppCompatActivity() {
         diagnosticReportLauncher.launch("obhod-diagnostics-$timestamp.txt")
     }
 
-    private fun runTransferTest(config: TransferTestConfig) {
-        if (transferTestRunning) return
-        if (!vpnRunning) {
-            Toast.makeText(this, "Сначала включите VPN", Toast.LENGTH_LONG).show()
-            return
-        }
-
-        transferTestRunning = true
-        transferTestStatus = "Проверка DNS и передачи выполняется…"
-        val connectivity = getSystemService(ConnectivityManager::class.java)
-        val network = connectivity?.let(ActivityDiagnosticReport::underlyingNetwork)
-        AppLog.i(
-            "SelfTest",
-            "[SELFTEST_RUN] repetitions=${ConnectivitySelfTest.REPETITIONS} " +
-                    "payload_kib=${config.payloadKiB} " +
-                    "host_timeout_s=${config.hostTimeoutSeconds} " +
-                    "idle_timeout_s=${config.idleTimeoutSeconds}"
-        )
-        lifecycleScope.launch {
-            try {
-                val summary = withContext(Dispatchers.IO) {
-                    runInterruptible {
-                        ConnectivitySelfTest.run(
-                            config = config,
-                            network = network,
-                            onProgress = { service, attempt ->
-                                val label = when (service) {
-                                    "youtube" -> "YouTube"
-                                    "discord" -> "Discord"
-                                    "4pda" -> "4pda"
-                                    else -> "Cloudflare"
-                                }
-                                runOnUiThread {
-                                    transferTestStatus =
-                                        "Прогон $attempt/${ConnectivitySelfTest.REPETITIONS}: $label"
-                                }
-                                AppLog.i(
-                                    "SelfTest",
-                                    "[SELFTEST_PROGRESS] attempt=$attempt service=$service"
-                                )
-                            },
-                            onResult = { result ->
-                                AppLog.i("SelfTest", result.asLogMessage())
-                            }
-                        )
-                    }
-                }
-                val serviceStats = summary.serviceStats()
-                val reached = serviceStats.sumOf { it.httpResponsesReceived }
-                val total = serviceStats.sumOf { it.attempts }
-                transferTestStatus =
-                    "Готово: HTTP-ответ получен в $reached из $total попыток. Результаты в отчёте."
-            } catch (error: IOException) {
-                AppLog.e("SelfTest", "Тест передачи завершился с ошибкой", error)
-                transferTestStatus = "Тест завершился с ошибкой; подробности в логах."
-            } finally {
-                transferTestRunning = false
-            }
-        }
-    }
-
     private fun createDiagnosticReport(operatorRegion: String): String =
         ActivityDiagnosticReport.create(this, operatorRegion, vpnRunning, starting)
 
@@ -381,7 +345,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun remindUpdateLater(update: AppUpdate) {
+    private fun remindUpdateLater() {
         UpdatePreferences.remindLater(this, updateLaunchCount)
         availableUpdate = null
     }
@@ -433,7 +397,11 @@ class MainActivity : AppCompatActivity() {
         try {
             val existingId = UpdatePreferences.downloadId(this)
             if (existingId != null) {
-                if (updateDownloadProgress?.stage != UpdateDownloadStage.FAILED) return
+                if (updateDownloadProgress?.stage != UpdateDownloadStage.FAILED &&
+                    !UpdatePreferences.isInstallPrompted(this)
+                ) {
+                    return
+                }
                 UpdateDownloader.cancel(this)
             }
             UpdateDownloader.enqueue(this, update)

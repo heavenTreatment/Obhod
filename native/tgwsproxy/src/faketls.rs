@@ -128,7 +128,7 @@ fn build_server_hello(secret: &[u8], client_random: &[u8; 32], session_id: &[u8;
     response.push(encrypted_size as u8);
     response.extend_from_slice(&encrypted_data);
 
-    let mut mac = HmacSha256::new_from_slice(secret).unwrap();
+    let mut mac = HmacSha256::new_from_slice(secret).expect("HMAC accepts keys of any length");
     mac.update(client_random);
     mac.update(&response);
     let server_random = mac.finalize().into_bytes();

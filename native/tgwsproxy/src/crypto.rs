@@ -1,6 +1,6 @@
 use crate::config::ZERO64;
 use aes::cipher::{KeyIvInit, StreamCipher};
-use byteorder::{BigEndian, ByteOrder, LittleEndian};
+use byteorder::{ByteOrder, LittleEndian};
 
 type Aes256Ctr = ctr::Ctr64BE<aes::Aes256>;
 
@@ -192,58 +192,6 @@ impl MsgSplitter {
         }
         Some(pkt_len)
     }
-
-    #[allow(dead_code)]
-    fn next_packet_len(&self) -> i64 {
-        if self.plain_buf.is_empty() {
-            return -1;
-        }
-        match self.proto_type {
-            PROTO_ABRIDGED => {
-                let raw_first = self.plain_buf[0];
-                let header_len;
-                let payload_len;
-                if raw_first == 0x7F || raw_first == 0xFF {
-                    if self.plain_buf.len() < 4 {
-                        return -1;
-                    }
-                    payload_len = ((self.plain_buf[1] as i64)
-                        | ((self.plain_buf[2] as i64) << 8)
-                        | ((self.plain_buf[3] as i64) << 16))
-                        * 4;
-                    header_len = 4;
-                } else {
-                    let first = raw_first & 0x7F;
-                    payload_len = (first as i64) * 4;
-                    header_len = 1;
-                }
-                if payload_len <= 0 {
-                    return 0;
-                }
-                let pkt_len = header_len + payload_len;
-                if (self.plain_buf.len() as i64) < pkt_len {
-                    return -1;
-                }
-                pkt_len
-            }
-            PROTO_INTERMEDIATE | PROTO_PADDED_INTERMEDIATE => {
-                if self.plain_buf.len() < 4 {
-                    return -1;
-                }
-                let payload_len =
-                    (LittleEndian::read_u32(&self.plain_buf[..4]) & 0x7FFFFFFF) as i64;
-                if payload_len <= 0 {
-                    return 0;
-                }
-                let pkt_len = 4 + payload_len;
-                if (self.plain_buf.len() as i64) < pkt_len {
-                    return -1;
-                }
-                pkt_len
-            }
-            _ => 0,
-        }
-    }
 }
 
 pub fn xor_mask_in_place(data: &mut [u8], mask: &[u8]) {
@@ -270,13 +218,4 @@ pub fn xor_mask_in_place(data: &mut [u8], mask: &[u8]) {
         data[i] ^= mask[i & 3];
         i += 1;
     }
-}
-
-#[allow(dead_code)]
-pub fn write_be_u16(buf: &mut [u8], v: u16) {
-    BigEndian::write_u16(buf, v);
-}
-#[allow(dead_code)]
-pub fn write_be_u64(buf: &mut [u8], v: u64) {
-    BigEndian::write_u64(buf, v);
 }

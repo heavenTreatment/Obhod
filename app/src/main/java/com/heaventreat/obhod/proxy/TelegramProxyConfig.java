@@ -8,7 +8,7 @@ import java.util.Locale;
 
 public final class TelegramProxyConfig {
     public static final String HOST = "127.0.0.1";
-    public static final int PORT = 1443;
+    public static final int PORT = 1444;
 
     private static final String PREFS = "telegram_mtproxy";
     private static final String SECRET_KEY = "secret";
@@ -26,7 +26,7 @@ public final class TelegramProxyConfig {
         new SecureRandom().nextBytes(bytes);
         StringBuilder secret = new StringBuilder(32);
         for (byte value : bytes) {
-            secret.append(String.format("%02x", value & 0xff));
+            secret.append(String.format(Locale.ROOT, "%02x", value & 0xff));
         }
         String generated = secret.toString();
         preferences.edit().putString(SECRET_KEY, generated).apply();

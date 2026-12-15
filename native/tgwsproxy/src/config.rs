@@ -4,7 +4,6 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
-pub const DEFAULT_PORT: u16 = 1443;
 pub const TCP_NODELAY: bool = true;
 pub const DEFAULT_RECV_BUF: usize = 256 * 1024;
 pub const DEFAULT_SEND_BUF: usize = 256 * 1024;
@@ -15,21 +14,11 @@ pub const DC_FAIL_COOLDOWN: f64 = 60.0;
 pub const WS_FAIL_TIMEOUT: f64 = 2.0;
 pub const WS_DIRECT_TIMEOUT: f64 = 5.0;
 
-pub const HANDSHAKE_LEN: usize = 64;
 pub const SKIP_LEN: usize = 8;
 pub const PREKEY_LEN: usize = 32;
-pub const KEY_LEN: usize = 32;
 pub const IV_LEN: usize = 16;
 pub const PROTO_TAG_POS: usize = 56;
 pub const DC_IDX_POS: usize = 60;
-
-pub const PROTO_TAG_ABRIDGED: u32 = 0xEFEFEFEF;
-pub const PROTO_TAG_INTERMEDIATE: u32 = 0xEEEEEEEE;
-pub const PROTO_TAG_SECURE: u32 = 0xDDDDDDDD;
-
-pub const PROTO_ABRIDGED_INT: u32 = 0xEFEFEFEF;
-pub const PROTO_INTERMEDIATE_INT: u32 = 0xEEEEEEEE;
-pub const PROTO_PADDED_INTERMEDIATE_INT: u32 = 0xDDDDDDDD;
 
 pub const RESERVED_FIRST_BYTE: u8 = 0xEF;
 
@@ -38,7 +27,6 @@ pub const BRIDGE_PING_INTERVAL: Duration = Duration::from_secs(30);
 pub const WS_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 pub const WS_CONTROL_TIMEOUT: Duration = Duration::from_secs(2);
 pub const WS_BRIDGE_CHUNK_SIZE: usize = 64 * 1024;
-pub const POOLED_FRAME_CAP: usize = WS_BRIDGE_CHUNK_SIZE + 32;
 
 pub const WS_POOL_REUSE_MAX_AGE: f64 = 120.0;
 pub const WS_POOL_CHECK_INTERVAL: f64 = 5.0;
@@ -55,7 +43,6 @@ pub const WS_PATH: &str = "/apiws";
 pub const WS_PATH_TEST: &str = "/apiws_test";
 
 pub const CFPROXY_CACHE_FILE_NAME: &str = "cfproxy-domains-cache.txt";
-pub const CFPROXY_ACTIVE_FILE_NAME: &str = "cfproxy-active-domain.txt";
 pub const CFPROXY_REFRESH_INTERVAL: Duration = Duration::from_secs(3600);
 pub const CFPROXY_MIN_VALID_DOMAINS: usize = 3;
 pub const CFPROXY_DIAL_PHASE_TIMEOUT: Duration = Duration::from_secs(4);
@@ -74,19 +61,10 @@ pub static DISABLE_SECURE: AtomicBool = AtomicBool::new(true);
 pub static FORCE_TEST_DC: AtomicBool = AtomicBool::new(false);
 pub static PROXY_PROTOCOL: AtomicBool = AtomicBool::new(false);
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Cfproxy429State {
     pub until: Option<Instant>,
     pub strikes: i32,
-}
-
-impl Default for Cfproxy429State {
-    fn default() -> Self {
-        Cfproxy429State {
-            until: None,
-            strikes: 0,
-        }
-    }
 }
 
 pub static CFPROXY_ENABLED: AtomicBool = AtomicBool::new(true);
@@ -186,15 +164,6 @@ impl DcKey {
             is_test: if is_test { 1 } else { 0 },
         }
     }
-
-    pub fn as_str_key(&self) -> String {
-        format!(
-            "{}{}{}",
-            self.dc,
-            if self.is_test != 0 { "t" } else { "" },
-            if self.is_media != 0 { "m" } else { "" }
-        )
-    }
 }
 
 pub static DC_OPT: Lazy<RwLock<HashMap<i32, String>>> = Lazy::new(|| RwLock::new(HashMap::new()));
@@ -231,10 +200,7 @@ pub fn is_valid_domain(domain: &str) -> bool {
         }
     }
     let tld = labels[labels.len() - 1];
-    if tld.len() < 2 || !tld.chars().any(|ch| ch.is_alphabetic()) {
-        return false;
-    }
-    true
+    tld.len() >= 2 && tld.chars().any(char::is_alphabetic)
 }
 
 pub fn normalize_domain_pool(domains: &[String]) -> Vec<String> {
@@ -258,7 +224,7 @@ pub fn normalize_domain_pool(domains: &[String]) -> Vec<String> {
 pub fn coerce_domain_list_str(value: &str) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     let mut result = Vec::new();
-    for item in value.replace(',', " ").replace(';', " ").split_whitespace() {
+    for item in value.replace([',', ';'], " ").split_whitespace() {
         let item = item.trim();
         if item.is_empty() {
             continue;
@@ -297,7 +263,6 @@ pub struct Stats {
     pub connections_bad: AtomicI64,
     pub connections_masked: AtomicI64,
     pub connections_http_reject: AtomicI64,
-    pub connections_passthrough: AtomicI64,
     pub ws_errors: AtomicI64,
     pub bytes_up: AtomicI64,
     pub bytes_down: AtomicI64,
@@ -384,7 +349,6 @@ impl Stats {
         self.connections_bad.store(0, Ordering::Relaxed);
         self.connections_masked.store(0, Ordering::Relaxed);
         self.connections_http_reject.store(0, Ordering::Relaxed);
-        self.connections_passthrough.store(0, Ordering::Relaxed);
         self.ws_errors.store(0, Ordering::Relaxed);
         self.bytes_up.store(0, Ordering::Relaxed);
         self.bytes_down.store(0, Ordering::Relaxed);
@@ -419,6 +383,8 @@ fn android_log_line(line: &str) {
         CString::new("%s"),
         CString::new(line),
     ) {
+        // SAFETY: tag, fmt and msg are live NUL-terminated CStrings for the duration of the call,
+        // and the extern function is only declared on Android where it is available.
         unsafe {
             __android_log_print(
                 ANDROID_LOG_INFO,
@@ -445,7 +411,7 @@ fn censor_domains(msg: &str) -> String {
             i += 1;
         }
         if start == i {
-            let ch = msg[i..].chars().next().unwrap();
+            let ch = msg[i..].chars().next().expect("non-empty message tail");
             out.push(ch);
             i += ch.len_utf8();
             continue;
@@ -544,14 +510,6 @@ pub fn now_unix_f64() -> f64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs_f64())
         .unwrap_or(0.0)
-}
-
-pub fn now_unix() -> i64 {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
 }
 
 pub fn now_monotonic() -> f64 {

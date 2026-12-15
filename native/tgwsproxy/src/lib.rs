@@ -47,9 +47,12 @@ fn cstr_to_string(p: *const c_char) -> String {
     if p.is_null() {
         return String::new();
     }
+    // SAFETY: p is non-null and the caller guarantees it points to a NUL-terminated C string.
     unsafe { CStr::from_ptr(p).to_string_lossy().into_owned() }
 }
 
+/// # Safety
+/// The string pointers must be null or valid NUL-terminated C strings.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn StartProxy(
     c_host: *const c_char,
@@ -74,10 +77,8 @@ pub unsafe extern "C" fn StartProxy(
     init_logging(is_verbose);
     cfproxy::clear_cfproxy_429_cooldowns();
 
-    if secret_str.len() == 32 {
-        if hex::decode(&secret_str).is_ok() {
-            *PROXY_SECRET.write() = secret_str.clone();
-        }
+    if secret_str.len() == 32 && hex::decode(&secret_str).is_ok() {
+        *PROXY_SECRET.write() = secret_str;
     }
 
     cfproxy::init_cfproxy_domains();
@@ -177,36 +178,27 @@ pub extern "C" fn StopProxy() -> c_int {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn SetPoolSize(size: c_int) {
-    let mut n = size;
-    if n < 0 {
-        n = 0;
-    }
-    if n > 16 {
-        n = 16;
-    }
-    POOL_SIZE.store(n, Ordering::Relaxed);
+    POOL_SIZE.store(size.clamp(0, 16), Ordering::Relaxed);
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn SetBufferSizeKb(kb: c_int) {
-    let mut n = kb;
-    if n < 4 {
-        n = 4;
-    }
-    if n > 4096 {
-        n = 4096;
-    }
-    BUFFER_SIZE.store(n * 1024, Ordering::Relaxed);
-    RECV_BUF.store(n * 1024, Ordering::Relaxed);
-    SEND_BUF.store(n * 1024, Ordering::Relaxed);
+    let n = kb.clamp(4, 4096) * 1024;
+    BUFFER_SIZE.store(n, Ordering::Relaxed);
+    RECV_BUF.store(n, Ordering::Relaxed);
+    SEND_BUF.store(n, Ordering::Relaxed);
 }
 
+/// # Safety
+/// `c_cache_dir` must be null or a valid NUL-terminated C string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn SetCfProxyCacheDir(c_cache_dir: *const c_char) {
     let dir = cstr_to_string(c_cache_dir);
     CFPROXY.write().cache_dir = dir.trim().to_string();
 }
 
+/// # Safety
+/// `c_user_domain` must be null or a valid NUL-terminated C string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn SetCfProxyConfig(
     enabled: c_int,
@@ -227,12 +219,16 @@ pub unsafe extern "C" fn SetCfProxyConfig(
     }
 }
 
+/// # Safety
+/// `c_domains` must be null or a valid NUL-terminated C string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn SetCfWorkerDomains(c_domains: *const c_char) {
     let raw = cstr_to_string(c_domains);
     *CF_WORKER_DOMAINS.write() = coerce_domain_list_str(&raw);
 }
 
+/// # Safety
+/// `c_domain` must be null or a valid NUL-terminated C string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn SetFakeTlsDomain(c_domain: *const c_char) {
     let d = cstr_to_string(c_domain);
@@ -254,13 +250,12 @@ pub extern "C" fn SetProxyProtocol(v: c_int) {
     PROXY_PROTOCOL.store(v != 0, Ordering::Relaxed);
 }
 
+/// # Safety
+/// `c_secret` must be null or a valid NUL-terminated C string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn SetSecret(c_secret: *const c_char) {
     let s = cstr_to_string(c_secret);
-    if s.len() != 32 {
-        return;
-    }
-    if hex::decode(&s).is_err() {
+    if s.len() != 32 || hex::decode(&s).is_err() {
         return;
     }
     *PROXY_SECRET.write() = s;
@@ -291,11 +286,15 @@ pub extern "C" fn GetSecretWithPrefix() -> *mut c_char {
     CString::new(full).unwrap_or_default().into_raw()
 }
 
+/// # Safety
+/// `p` must be null or a pointer previously returned by `GetStats` or
+/// `GetSecretWithPrefix` that has not already been freed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn FreeString(p: *mut c_char) {
     if p.is_null() {
         return;
     }
+    // SAFETY: the caller guarantees p came from CString::into_raw and is freed exactly once here.
     unsafe {
         let _ = CString::from_raw(p);
     }

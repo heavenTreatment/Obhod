@@ -18,16 +18,16 @@ pub fn decode_cf_domain(s: &str) -> String {
     let p = &s[..s.len() - 4];
     let mut n = 0i32;
     for c in p.chars() {
-        if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') {
+        if c.is_ascii_alphabetic() {
             n += 1;
         }
     }
     let mut result: Vec<u8> = Vec::new();
     for &c in p.as_bytes() {
-        if c >= b'a' && c <= b'z' {
+        if c.is_ascii_lowercase() {
             let v = (((c - b'a') as i32 - n % 26 + 26) % 26) as u8 + b'a';
             result.push(v);
-        } else if c >= b'A' && c <= b'Z' {
+        } else if c.is_ascii_uppercase() {
             let v = (((c - b'A') as i32 - n % 26 + 26) % 26) as u8 + b'A';
             result.push(v);
         } else {
@@ -568,7 +568,7 @@ pub async fn cf_connect_domain(
 
     let host_timeout = new_timed_attempt_timeout(phase_timeout, phase_timeout);
     match ws_connect_once(domain, domain, path, host_timeout).await {
-        Ok(ws) => return (Some(ws), String::new(), None),
+        Ok(ws) => (Some(ws), String::new(), None),
         Err(host_err) => {
             if is_http_status_error(&host_err, 429) {
                 return (None, String::new(), Some(host_err));
@@ -600,5 +600,3 @@ pub fn log_cf_conn_error(msg: &str, err: &WsError) {
         lerror!("{}", msg);
     }
 }
-
-pub fn set_active_domain_and_save(_chosen: &str) {}

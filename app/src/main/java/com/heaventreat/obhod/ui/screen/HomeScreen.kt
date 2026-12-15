@@ -1,22 +1,34 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 
 package com.heaventreat.obhod.ui.screen
-import com.heaventreat.obhod.ui.component.ProxyDialog
-import com.heaventreat.obhod.ui.component.TacticHelpDialog
 
-import android.content.ComponentName
 import android.app.StatusBarManager
+import android.content.ComponentName
 import android.os.Build
 import android.widget.Toast
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,25 +39,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.Spring
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BatteryFull
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.BatteryFull
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,46 +63,40 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.heaventreat.obhod.R
 import com.heaventreat.obhod.notification.ObhodTileService
 import com.heaventreat.obhod.strategy.ByeByeDpiManager
-import com.heaventreat.obhod.strategy.StrategyProfileOption
 import com.heaventreat.obhod.strategy.StrategyProfiles
-import kotlinx.coroutines.launch
 
 private object Spacing {
     val xs = 8.dp
     val sm = 12.dp
     val md = 16.dp
     val lg = 24.dp
-    val xl = 32.dp
 }
 
 @Composable
@@ -136,12 +138,17 @@ internal fun HomeScreen(
                     .padding(horizontal = horizontalMargin, vertical = Spacing.md),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)
             ) {
+                // header
                 HomeHeader()
 
+                // content
                 if (twoPane) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                        verticalAlignment = Alignment.Top
+                    ) {
                         Column(
-                            modifier = Modifier.weight(1.15f),
+                            modifier = Modifier.weight(1.05f),
                             verticalArrangement = Arrangement.spacedBy(Spacing.md)
                         ) {
                             ConnectionHero(
@@ -150,9 +157,19 @@ internal fun HomeScreen(
                                 strategyTitle = selected.title,
                                 kernelMode = kernelMode,
                                 autoMode = autoMode,
-                                onToggle = onToggle,
-                                onOpenProxy = onOpenProxy
+                                onToggle = onToggle
                             )
+                            MtProxyCard(onOpenProxy = onOpenProxy)
+                            StrategySection(
+                                selectedIndex = selectedStrategyIndex,
+                                enabled = controlsEnabled,
+                                onSelected = onStrategySelected
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.md)
+                        ) {
                             StrategySelectionCard(
                                 kernelMode = kernelMode,
                                 autoMode = autoMode,
@@ -163,17 +180,6 @@ internal fun HomeScreen(
                                 onFullAnalysisChanged = onByeByeDpiFullAnalysisChanged,
                                 onRunAutoSelection = onRunAutoSelection
                             )
-                            StrategySection(
-                                selected = selected,
-                                selectedIndex = selectedStrategyIndex,
-                                enabled = controlsEnabled,
-                                onSelected = onStrategySelected
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(Spacing.lg)
-                        ) {
                             SettingsSection(
                                 batteryOptimizationIgnored = batteryOptimizationIgnored,
                                 onRequestBatteryOptimization = onRequestBatteryOptimization
@@ -187,8 +193,13 @@ internal fun HomeScreen(
                         strategyTitle = selected.title,
                         kernelMode = kernelMode,
                         autoMode = autoMode,
-                        onToggle = onToggle,
-                        onOpenProxy = onOpenProxy
+                        onToggle = onToggle
+                    )
+                    MtProxyCard(onOpenProxy = onOpenProxy)
+                    StrategySection(
+                        selectedIndex = selectedStrategyIndex,
+                        enabled = controlsEnabled,
+                        onSelected = onStrategySelected
                     )
                     StrategySelectionCard(
                         kernelMode = kernelMode,
@@ -200,17 +211,14 @@ internal fun HomeScreen(
                         onFullAnalysisChanged = onByeByeDpiFullAnalysisChanged,
                         onRunAutoSelection = onRunAutoSelection
                     )
-                    StrategySection(
-                        selected = selected,
-                        selectedIndex = selectedStrategyIndex,
-                        enabled = controlsEnabled,
-                        onSelected = onStrategySelected
-                    )
                     SettingsSection(
                         batteryOptimizationIgnored = batteryOptimizationIgnored,
                         onRequestBatteryOptimization = onRequestBatteryOptimization
                     )
                 }
+
+                // footer
+                Spacer(Modifier.height(Spacing.xs))
             }
         }
     }
@@ -220,9 +228,70 @@ internal fun HomeScreen(
 private fun HomeHeader() {
     Text(
         text = "Обход",
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.SemiBold
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = Spacing.xs)
     )
+}
+
+@Composable
+private fun MtProxyCard(onOpenProxy: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onOpenProxy,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = colors.secondaryContainer,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.65f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = colors.primary,
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.VpnKey,
+                        contentDescription = null,
+                        tint = colors.onPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "MTProxy для Telegram",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSecondaryContainer
+                )
+                Text(
+                    text = "Прокси без VPN · открыть и подключить",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSecondaryContainer.copy(alpha = 0.78f)
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = colors.surfaceContainerLowest
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Открыть MTProxy",
+                    tint = colors.onSurface,
+                    modifier = Modifier.padding(8.dp).size(20.dp)
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -232,14 +301,16 @@ private fun ConnectionHero(
     strategyTitle: String,
     kernelMode: Boolean,
     autoMode: Boolean,
-    onToggle: () -> Unit,
-    onOpenProxy: () -> Unit
+    onToggle: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     val active = vpnRunning && !starting
+
+    // state
     val title = when {
         starting -> if (autoMode) "Подбор стратегии…" else "Подготовка…"
-        vpnRunning && kernelMode -> "Zapret Root включён"
-        vpnRunning -> "Обход включён"
+        active && kernelMode -> "Zapret Root включён"
+        active -> "Обход включён"
         else -> "Обход выключен"
     }
     val subtitle = when {
@@ -248,119 +319,115 @@ private fun ConnectionHero(
             autoMode -> "Подбираем стратегию и запускаем туннель…"
             else -> "Запускаем системный обход…"
         }
-        vpnRunning && kernelMode -> "Root редирект · $strategyTitle"
-        vpnRunning -> "Системный обход · $strategyTitle"
+        active && kernelMode -> "Root-редирект · $strategyTitle"
+        active -> "Системный обход · $strategyTitle"
         else -> "Профиль: $strategyTitle"
     }
 
-    val containerColor = if (active) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
-    val contentColor = if (active) {
-        MaterialTheme.colorScheme.onPrimary
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
+    val containerColor by animateColorAsState(
+        targetValue = if (active) colors.primary else colors.surfaceContainerHigh,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "hero-container"
+    )
+    val contentColor = if (active) colors.onPrimary else colors.onSurface
     val supportingColor = if (active) {
-        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f)
+        colors.onPrimary.copy(alpha = 0.74f)
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+        colors.onSurfaceVariant
     }
-    val iconColor = if (active) {
-        MaterialTheme.colorScheme.onPrimary
+    val outerRingColor = if (active) {
+        colors.onPrimary.copy(alpha = 0.12f)
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+        colors.surfaceContainerHighest.copy(alpha = 0.85f)
     }
-    val iconContainer = if (active) {
-        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f)
+    val innerEmblemColor = if (active) {
+        colors.onPrimary.copy(alpha = 0.2f)
     } else {
-        MaterialTheme.colorScheme.surfaceContainerHighest
+        colors.surfaceContainerLowest
     }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        color = containerColor
+        color = containerColor,
+        border = if (active) null else BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f))
     ) {
         Column(
-            modifier = Modifier.padding(Spacing.md),
+            modifier = Modifier.padding(Spacing.lg),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .background(outerRingColor, CircleShape),
+                contentAlignment = Alignment.Center
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = iconContainer,
-                    modifier = Modifier.size(48.dp)
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .background(innerEmblemColor, CircleShape),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (starting) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.5.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        } else {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_shield),
-                                contentDescription = null,
-                                tint = iconColor,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = contentColor
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .background(
-                                    color = if (active) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        MaterialTheme.colorScheme.outline
-                                    },
-                                    shape = CircleShape
-                                )
+                    if (starting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.5.dp,
+                            color = colors.primary
                         )
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = supportingColor,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_shield),
+                            contentDescription = null,
+                            tint = if (active) colors.onPrimary else colors.onSurfaceVariant,
+                            modifier = Modifier.size(28.dp)
                         )
                     }
                 }
             }
 
-            if (vpnRunning && !starting) {
+            // header
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = contentColor,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = supportingColor,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (!vpnRunning && !starting && kernelMode) {
+                Text(
+                    text = "Для root-режима нужен доступ root.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = supportingColor,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            // actions
+            if (active) {
                 Button(
                     onClick = onToggle,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp),
+                        .heightIn(min = 52.dp),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.onPrimary,
-                        contentColor = MaterialTheme.colorScheme.primary
+                        containerColor = colors.onPrimary,
+                        contentColor = colors.primary
                     )
                 ) {
                     Icon(
@@ -377,14 +444,14 @@ private fun ConnectionHero(
                     enabled = !starting,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp),
+                        .heightIn(min = 52.dp),
                     shape = CircleShape
                 ) {
                     if (starting) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
                             strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary
+                            color = colors.onPrimary
                         )
                         Spacer(Modifier.width(Spacing.xs))
                         Text("Запуск…", style = MaterialTheme.typography.titleSmall)
@@ -399,28 +466,138 @@ private fun ConnectionHero(
                     }
                 }
             }
+        }
+    }
+}
 
-            if (!vpnRunning && !starting && kernelMode) {
-                Text(
-                    text = "Для root-режима нужен доступ root.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = supportingColor
-                )
-            }
+@Composable
+private fun StrategySection(
+    selectedIndex: Int,
+    enabled: Boolean,
+    onSelected: (Int) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val selected = StrategyProfiles.options.getOrNull(selectedIndex)
+        ?: StrategyProfiles.options.first()
 
-            TextButton(
-                onClick = onOpenProxy,
-                colors = ButtonDefaults.textButtonColors(contentColor = contentColor)
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        // header
+        SectionHeader(title = "Режим обхода")
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = colors.surfaceContainerLow,
+            border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f))
+        ) {
+            Column(
+                modifier = Modifier.padding(Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_copy),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(Spacing.xs))
-                Text("Данные MTProxy")
-            }
+                // tabs
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = CircleShape,
+                    color = colors.surfaceContainerHighest
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        StrategyProfiles.options.forEachIndexed { index, option ->
+                            val isSelected = index == selectedIndex
+                            val isRoot = option.id == StrategyProfiles.ROOT_ID
+                            val bg by animateColorAsState(
+                                targetValue = when {
+                                    isSelected && enabled -> colors.primary
+                                    isSelected -> colors.secondary
+                                    else -> Color.Transparent
+                                },
+                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                label = "profile-tab-bg"
+                            )
+                            val fg by animateColorAsState(
+                                targetValue = if (isSelected) {
+                                    if (enabled) colors.onPrimary else colors.onSecondary
+                                } else {
+                                    colors.onSurfaceVariant
+                                },
+                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                label = "profile-tab-fg"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 44.dp)
+                                    .clip(CircleShape)
+                                    .background(bg)
+                                    .selectable(
+                                        selected = isSelected,
+                                        enabled = enabled,
+                                        role = Role.RadioButton,
+                                        onClick = { onSelected(index) }
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (isRoot) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AdminPanelSettings,
+                                            contentDescription = null,
+                                            tint = fg,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_shield),
+                                            contentDescription = null,
+                                            tint = fg,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = option.title,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = fg,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
 
+                // content
+                AnimatedContent(
+                    targetState = selected,
+                    transitionSpec = {
+                        fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                    },
+                    label = "profile-description"
+                ) { option ->
+                    Text(
+                        text = option.description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+
+                if (!enabled) {
+                    Text(
+                        text = "Смена профиля доступна после выключения обхода",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant.copy(alpha = 0.8f)
+                    )
+                }
+            }
         }
     }
 }
@@ -444,12 +621,13 @@ private fun StrategySelectionCard(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
         color = colors.surfaceContainerLow,
-        border = BorderStroke(1.dp, colors.outlineVariant)
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f))
     ) {
         Column(
             modifier = Modifier.padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
+            // header
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.md)
@@ -461,7 +639,7 @@ private fun StrategySelectionCard(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Filled.Tune,
+                            imageVector = if (kernelMode) Icons.Filled.Terminal else Icons.Filled.Tune,
                             contentDescription = null,
                             tint = colors.onPrimaryContainer,
                             modifier = Modifier.size(22.dp)
@@ -470,10 +648,10 @@ private fun StrategySelectionCard(
                 }
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = if (kernelMode) "Настройка nZAPRET" else "Подбор стратегии",
+                        text = if (kernelMode) "Настройка nZAPRET" else "Подбор тактики",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -490,18 +668,20 @@ private fun StrategySelectionCard(
                 if (progress?.isRunning == true) {
                     Surface(
                         shape = CircleShape,
-                        color = colors.primaryContainer
+                        color = colors.primary
                     ) {
                         Text(
                             text = "ИДЁТ",
-                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 5.dp),
                             style = MaterialTheme.typography.labelSmall,
-                            color = colors.onPrimaryContainer
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onPrimary
                         )
                     }
                 }
             }
 
+            // progress
             AnimatedVisibility(
                 visible = progress != null,
                 enter = fadeIn(animationSpec = tween(220)) +
@@ -532,17 +712,25 @@ private fun StrategySelectionCard(
             }
 
             statusText?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = colors.surfaceContainer
+                ) {
+                    Text(
+                        text = it,
+                        modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 10.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
+            // options
             if (autoMode) {
-                HorizontalDivider(color = colors.outlineVariant)
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -552,13 +740,13 @@ private fun StrategySelectionCard(
                             role = Role.Switch,
                             onValueChange = onFullAnalysisChanged
                         )
-                        .padding(vertical = Spacing.xs),
+                        .padding(vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
                             text = "Полный анализ",
@@ -578,9 +766,11 @@ private fun StrategySelectionCard(
                 }
             }
 
+            // actions
             FilledTonalButton(
                 onClick = onRunAutoSelection,
                 enabled = !starting,
+                shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
@@ -668,236 +858,14 @@ private fun AutoSelectionTaskbar(
 }
 
 @Composable
-private fun SectionHeader(title: String, supporting: String? = null) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold
-        )
-        if (supporting != null) {
-            Text(
-                text = supporting,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun StrategySection(
-    selected: StrategyProfileOption,
-    selectedIndex: Int,
-    enabled: Boolean,
-    onSelected: (Int) -> Unit
-) {
-    var showSheet by rememberSaveable { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        SectionHeader(
-            title = "Стратегия"
-        )
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerLow
-        ) {
-            Column {
-                Row(
-                    modifier = Modifier.padding(Spacing.md),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.md)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.Tune,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = selected.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = if (enabled) {
-                                "Текущий профиль"
-                            } else {
-                                "Смена профиля доступна после выключения обхода"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    FilledTonalButton(
-                        onClick = { showSheet = true },
-                        enabled = enabled
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.KeyboardArrowDown,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (enabled) "Выбрать" else "Активна")
-                    }
-                }
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = Spacing.md),
-                    color = MaterialTheme.colorScheme.outlineVariant
-                )
-                Column(
-                    modifier = Modifier.padding(Spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    Text(
-                        text = selected.description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
-
-    if (showSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showSheet = false },
-            sheetState = sheetState
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Spacing.lg)
-                    .padding(bottom = Spacing.lg),
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-            ) {
-                Text(
-                    text = "Стратегия обхода",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "Выберите профиль для текущей сети",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(Spacing.xs))
-                StrategyProfiles.options.forEachIndexed { index, option ->
-                    ListItem(
-                        headlineContent = { Text(option.title) },
-                        supportingContent = {
-                            Text(
-                                text = option.description,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        leadingContent = {
-                            RadioButton(
-                                selected = index == selectedIndex,
-                                onClick = null,
-                                enabled = enabled
-                            )
-                        },
-                        modifier = Modifier
-                            .clip(MaterialTheme.shapes.medium)
-                            .selectable(
-                                selected = index == selectedIndex,
-                                enabled = enabled,
-                                role = Role.RadioButton
-                            ) {
-                                onSelected(index)
-                                scope.launch {
-                                    sheetState.hide()
-                                    showSheet = false
-                                }
-                            }
-                    )
-                }
-                if (!enabled) {
-                    Text(
-                        text = "Стратегию можно сменить после выключения обхода",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsCard(
-    icon: ImageVector,
-    title: String,
-    description: String,
-    footer: (@Composable () -> Unit)? = null,
-    action: (@Composable () -> Unit)? = null
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
-    ) {
-        Column(
-            modifier = Modifier.padding(Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.md)
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                action?.invoke()
-            }
-            footer?.invoke()
-        }
-    }
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 4.dp)
+    )
 }
 
 @Composable
@@ -905,102 +873,245 @@ private fun SettingsSection(
     batteryOptimizationIgnored: Boolean,
     onRequestBatteryOptimization: () -> Unit
 ) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
     var showAutostartHelp by rememberSaveable { mutableStateOf(false) }
+
+    val requestAddQuickTile = {
+        runCatching {
+            context.getSystemService(StatusBarManager::class.java)
+                ?.requestAddTileService(
+                    ComponentName(context, ObhodTileService::class.java),
+                    "Обход",
+                    android.graphics.drawable.Icon.createWithResource(
+                        context,
+                        R.drawable.ic_shield
+                    ),
+                    context.mainExecutor
+                ) { _ -> }
+        }.onFailure {
+            Toast.makeText(
+                context,
+                "Добавьте плитку \"Обход\" вручную в настройках шторки",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        Unit
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        // header
         SectionHeader(title = "Дополнительно")
-        SettingsCard(
-            icon = Icons.Filled.BatteryFull,
-            title = "Работа при выключенном экране",
-            description = if (batteryOptimizationIgnored) "Ограничение батареи снято"
-                else "Система может остановить обход в фоне. Снимите ограничение батареи, чтобы он работал постоянно.",
-            footer = {
-                if (batteryOptimizationIgnored) {
-                    Text("Готово", color = MaterialTheme.colorScheme.primary)
-                } else {
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = colors.surfaceContainerLow,
+            border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f))
+        ) {
+            Column(
+                modifier = Modifier.padding(Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.secondaryContainer,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.BatteryFull,
+                                contentDescription = null,
+                                tint = colors.onSecondaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Работа при выключенном экране",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (batteryOptimizationIgnored) {
+                                "Ограничение батареи снято"
+                            } else {
+                                "Система может остановить обход в фоне. Снимите ограничение батареи, чтобы он работал постоянно."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                    if (batteryOptimizationIgnored) {
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.primaryContainer
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = colors.onPrimaryContainer,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Готово",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+                if (!batteryOptimizationIgnored) {
                     FilledTonalButton(
                         onClick = onRequestBatteryOptimization,
-                        modifier = Modifier.height(32.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp)
+                        shape = CircleShape,
+                        modifier = Modifier.height(36.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp)
                     ) {
                         Text("Снять ограничение", style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
-        )
-        SettingsCard(
-            icon = Icons.Filled.RestartAlt,
-            title = "Автозапуск после перезагрузки",
-            description = "Покажем, где разрешить Obhod запускаться самому",
-            footer = {
-                FilledTonalButton(onClick = { showAutostartHelp = true }, modifier = Modifier.height(32.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Инструкция", style = MaterialTheme.typography.labelMedium)
+        }
+
+        // tiles
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                BentoActionTile(
+                    icon = Icons.Filled.RestartAlt,
+                    trailingIcon = Icons.AutoMirrored.Filled.MenuBook,
+                    title = "Автозапуск",
+                    subtitle = "Инструкция после перезагрузки",
+                    onClick = { showAutostartHelp = true },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+                BentoActionTile(
+                    icon = Icons.Filled.Dashboard,
+                    trailingIcon = null,
+                    title = "Плитка в шторке",
+                    subtitle = "Быстрый запуск одним касанием",
+                    onClick = requestAddQuickTile,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+            }
+        } else {
+            BentoActionTile(
+                icon = Icons.Filled.RestartAlt,
+                trailingIcon = Icons.AutoMirrored.Filled.MenuBook,
+                title = "Автозапуск после перезагрузки",
+                subtitle = "Покажем, где разрешить Obhod запускаться самому",
+                onClick = { showAutostartHelp = true },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+
+    // dialogs
+    if (showAutostartHelp) {
+        AlertDialog(
+            onDismissRequest = { showAutostartHelp = false },
+            title = { Text("Как разрешить автозапуск") },
+            text = {
+                Text(
+                    "1. Откройте Настройки - Приложения - Obhod.\n\n" +
+                        "2. Включите Автозапуск, Фоновая работа или Без ограничений - название и расположение зависит от прошивки.\n\n" +
+                        "3. На Xiaomi и Huawei дополнительно проверьте раздел Безопасность или Управление приложениями и разрешите запуск после перезагрузки."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showAutostartHelp = false }) {
+                    Text("Понятно")
                 }
             }
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            SettingsCard(icon = Icons.Filled.Dashboard, title = "Плитка в шторке",
-                description = "Кнопка Obhod в быстрых настройках: включать обход одним касанием") {
-                QuickSettingsTileButton()
-            }
-        }
-    }
-    if (showAutostartHelp) {
-        AlertDialog(onDismissRequest = { showAutostartHelp = false }, title = { Text("Как разрешить автозапуск") },
-            text = { Text("1. Откройте Настройки - Приложения - Obhod.\n\n" +
-                "2. Включите Автозапуск, Фоновая работа или Без ограничений - название и расположение зависит от прошивки.\n\n" +
-                "3. На Xiaomi и Huawei дополнительно проверьте раздел Безопасность или Управление приложениями и разрешите запуск после перезагрузки.") },
-            confirmButton = { TextButton(onClick = { showAutostartHelp = false }) { Text("Понятно") } })
     }
 }
-@Composable
-private fun QuickSettingsTileButton() {
-    val context = LocalContext.current
 
+@Composable
+private fun BentoActionTile(
+    icon: ImageVector,
+    trailingIcon: ImageVector?,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
     Surface(
-        onClick = {
-            runCatching {
-                context.getSystemService(StatusBarManager::class.java)
-                    ?.requestAddTileService(
-                        ComponentName(context, ObhodTileService::class.java),
-                        "Обход",
-                        android.graphics.drawable.Icon.createWithResource(
-                            context,
-                            R.drawable.ic_shield
-                        ),
-                        context.mainExecutor
-                    ) { _ -> }
-            }.onFailure {
-                Toast.makeText(
-                    context,
-                    "Добавьте плитку \"Обход\" вручную в настройках шторки",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        },
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        modifier = Modifier.size(width = 72.dp, height = 56.dp)
+        onClick = onClick,
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large,
+        color = colors.surfaceContainerLow,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.55f))
     ) {
         Column(
-            modifier = Modifier.padding(4.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier.padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_shield),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Обход",
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = colors.secondaryContainer,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = colors.onSecondaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                if (trailingIcon != null) {
+                    Icon(
+                        imageVector = trailingIcon,
+                        contentDescription = null,
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
         }
     }
 }

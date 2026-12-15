@@ -5,24 +5,40 @@ package com.heaventreat.obhod.ui.component
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,13 +50,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.heaventreat.obhod.R
 import com.heaventreat.obhod.proxy.TelegramProxyConfig
 import kotlinx.coroutines.delay
@@ -49,6 +66,7 @@ import kotlinx.coroutines.delay
 internal fun TacticHelpDialog(onAccepted: () -> Unit) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     var secondsRemaining by rememberSaveable { mutableIntStateOf(5) }
+    val colors = MaterialTheme.colorScheme
 
     LaunchedEffect(Unit) {
         while (secondsRemaining > 0) {
@@ -57,79 +75,217 @@ internal fun TacticHelpDialog(onAccepted: () -> Unit) {
         }
     }
 
-    val accepting = page == 1
-    val body = if (accepting) {
-        buildAnnotatedString {
-            append("Обычный режим использует VPN и автоматически проверяет несколько тактик ByeByeDPI на текущей сети. ")
-            append("Стратегия, показавшая рабочие HTTPS-ответы, сохраняется для этой сети на 12 часов.")
-        }
-    } else {
-        buildAnnotatedString {
-            append("Zapret Root управляет модулем nZAPRET. ")
-        }
-    }
-
-    AlertDialog(
+    Dialog(
         onDismissRequest = {},
         properties = DialogProperties(
             dismissOnBackPress = false,
-            dismissOnClickOutside = false
-        ),
-        title = { Text("Справка по тактикам") },
-        text = {
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false
+        )
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .widthIn(max = 420.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = colors.surfaceContainerLow,
+            border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.6f))
+        ) {
             Column(
-                Modifier
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState())
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    "${page + 1} / 2",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(body, style = MaterialTheme.typography.bodyLarge)
-            }
-        },
-        confirmButton = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    enabled = page > 0,
-                    onClick = { page -= 1 },
-                    modifier = Modifier.semantics {
-                        contentDescription = "Предыдущая страница"
-                    }
-                ) {
-                    Text("←", style = MaterialTheme.typography.titleLarge)
-                }
-                IconButton(
-                    enabled = page < 1,
-                    onClick = { page += 1 },
-                    modifier = Modifier.semantics {
-                        contentDescription = "Следующая страница"
-                    }
-                ) {
-                    Text("→", style = MaterialTheme.typography.titleLarge)
-                }
-                Spacer(Modifier.weight(1f))
-                Button(
-                    enabled = accepting && secondsRemaining <= 0,
-                    onClick = onAccepted
-                ) {
-                    Text(
-                        if (secondsRemaining > 0) {
-                            "Принять (${secondsRemaining} с)"
-                        } else {
-                            "Принять"
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.primaryContainer,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = null,
+                                tint = colors.onPrimaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Справка по тактикам",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
                     )
+                    Text(
+                        text = "${page + 1}/2",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(2) { step ->
+                        val stepColor by animateColorAsState(
+                            targetValue = if (step <= page) colors.primary else colors.surfaceContainerHighest,
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            label = "tactic-step-$step"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(3.dp)
+                                .clip(CircleShape)
+                                .background(stepColor)
+                        )
+                    }
+                }
+
+                AnimatedContent(
+                    targetState = page,
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                    label = "tactic-help-page"
+                ) { currentPage ->
+                    if (currentPage == 0) {
+                        TacticHelpPageContent(
+                            badge = "KernelSU модуль",
+                            title = "Zapret Root",
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Filled.AdminPanelSettings,
+                                    contentDescription = null,
+                                    tint = colors.onPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            description = "Управляет модулем nZAPRET: правила обхода для IPv4/IPv6. " +
+                                    "Нужен root или DFRoot (инструкция в репозитории проекта)."
+                        )
+                    } else {
+                        TacticHelpPageContent(
+                            badge = "ByeDPI движок",
+                            title = "ByeByeDPI (обычный режим)",
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_shield),
+                                    contentDescription = null,
+                                    tint = colors.onPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            description = "Локальный VPN без root автоматически подбирает тактику ByeByeDPI. " +
+                                    "Рабочая тактика кешируется на 12 часов."
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    if (page == 1) {
+                        TextButton(onClick = { page = 0 }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Назад")
+                        }
+                        Button(
+                            enabled = secondsRemaining <= 0,
+                            onClick = onAccepted,
+                            shape = CircleShape
+                        ) {
+                            if (secondsRemaining <= 0) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            Text(
+                                if (secondsRemaining > 0) "Принять (${secondsRemaining} с)" else "Принять"
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = if (secondsRemaining > 0) {
+                                "Ознакомьтесь (${secondsRemaining} с)"
+                            } else {
+                                "Перейдите далее"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.onSurfaceVariant
+                        )
+                        Button(onClick = { page = 1 }, shape = CircleShape) {
+                            Text("Далее")
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
-    )
+    }
+}
+
+@Composable
+private fun TacticHelpPageContent(
+    badge: String,
+    title: String,
+    icon: @Composable () -> Unit,
+    description: String
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = colors.surfaceContainerHigh
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = CircleShape,
+                    color = colors.primary,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        icon()
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+            }
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
+            )
+        }
+    }
 }
 
 @Composable

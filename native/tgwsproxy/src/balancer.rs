@@ -3,6 +3,7 @@ use parking_lot::RwLock;
 use rand::seq::SliceRandom;
 use std::collections::HashMap;
 
+#[derive(Default)]
 pub struct Balancer {
     domains: Vec<String>,
     dc_to_domain: HashMap<i32, String>,
@@ -12,10 +13,7 @@ pub static BALANCER: Lazy<RwLock<Balancer>> = Lazy::new(|| RwLock::new(Balancer:
 
 impl Balancer {
     pub fn new() -> Self {
-        Self {
-            domains: Vec::new(),
-            dc_to_domain: HashMap::new(),
-        }
+        Self::default()
     }
 
     pub fn update_domains_list(&mut self, domains_list: &[String]) {

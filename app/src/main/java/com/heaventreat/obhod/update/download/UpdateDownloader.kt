@@ -1,13 +1,13 @@
 package com.heaventreat.obhod.update.download
-import com.heaventreat.obhod.update.model.AppUpdate
-import com.heaventreat.obhod.update.model.UpdateDownloadProgress
-import com.heaventreat.obhod.update.model.UpdateDownloadStage
-import com.heaventreat.obhod.update.preferences.UpdatePreferences
 
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import com.heaventreat.obhod.update.model.AppUpdate
+import com.heaventreat.obhod.update.model.UpdateDownloadProgress
+import com.heaventreat.obhod.update.model.UpdateDownloadStage
+import com.heaventreat.obhod.update.preferences.UpdatePreferences
 import java.io.IOException
 
 internal object UpdateDownloader {
@@ -36,7 +36,10 @@ internal object UpdateDownloader {
         val id = UpdatePreferences.downloadId(context) ?: return null
         val query = DownloadManager.Query().setFilterById(id)
         downloadManager(context).query(query)?.use { cursor ->
-            if (!cursor.moveToFirst()) return null
+            if (!cursor.moveToFirst()) {
+                UpdatePreferences.clearDownload(context)
+                return null
+            }
             val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
             val downloaded = cursor.getLong(
                 cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
@@ -52,8 +55,11 @@ internal object UpdateDownloader {
                     if (total > 0) ((downloaded * 100) / total).toInt().coerceIn(0, 100) else 0
                 )
                 DownloadManager.STATUS_SUCCESSFUL -> {
-                    UpdatePreferences.setInstalling(context, false)
-                    null
+                    if (UpdatePreferences.isInstallPrompted(context)) {
+                        null
+                    } else {
+                        UpdateDownloadProgress(UpdateDownloadStage.INSTALLING, 100)
+                    }
                 }
                 DownloadManager.STATUS_FAILED -> UpdateDownloadProgress(
                     UpdateDownloadStage.FAILED,

@@ -11,13 +11,11 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.VpnService
-import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.system.OsConstants
-import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import com.heaventreat.obhod.bridge.NativeBridge
 import com.heaventreat.obhod.logging.AppLog
@@ -31,9 +29,10 @@ import com.heaventreat.obhod.strategy.StrategyProfiles
 import java.io.File
 import java.net.Inet6Address
 import java.net.InetAddress
-import java.net.NetworkInterface
-import java.security.MessageDigest
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 class ObhodVpnService : VpnService() {
     companion object {
@@ -45,6 +44,9 @@ class ObhodVpnService : VpnService() {
         const val EXTRA_PROFILE = "profile"
         private const val TAG = "ObhodVpnService"
         private const val NETWORK_REFRESH_DEBOUNCE_MS = 1500L
+        private const val WATCHDOG_INTERVAL_MS = 10_000L
+        private const val WATCHDOG_MAX_ENGINE_RESTARTS = 3
+        private const val WATCHDOG_MAX_TUNNEL_RESTARTS = 3
     }
 
     @Volatile private var vpnInterface: ParcelFileDescriptor? = null
@@ -62,6 +64,12 @@ class ObhodVpnService : VpnService() {
     private val networkIdentity by lazy { VpnNetworkIdentity(this, connectivity) }
     private val networkRefreshHandler by lazy { Handler(Looper.getMainLooper()) }
     private val networkRefreshRunnable = Runnable { processNetworkRefresh() }
+    private val watchdogRunnable = Runnable { scheduleWatchdogCheck() }
+    @Volatile private var watchdogActive = false
+    @Volatile private var engineArguments: Array<String>? = null
+    @Volatile private var tunnelConfigPath: String? = null
+    private var engineRestartCount = 0
+    private var tunnelRestartCount = 0
     private val byeDpiLogReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             val message = intent?.getStringExtra(ByeDpiEngineService.EXTRA_MESSAGE) ?: return
@@ -133,14 +141,24 @@ class ObhodVpnService : VpnService() {
                     AppLog.i(TAG, "Повторный авто-подбор ByeByeDPI для $networkKey")
                     unregisterNetworkCallback()
                     releaseNativeAndVpn()
-                    val outcome = ByeByeDpiManager.reselect(this, networkKey) { message ->
+                    val outcome = ByeByeDpiManager.reselect(
+                        this,
+                        networkKey,
+                        isCancelled = { stopRequested }
+                    ) { message ->
                         AppLog.i(TAG, message)
                     }
                     if (!outcome.ok) error(outcome.message)
                     AppLog.i(TAG, outcome.message)
                     configuredNetworkFingerprint = ""
-                    startVpn()
+                    startVpn(outcome.selection)
                 } catch (error: Throwable) {
+                    if (stopRequested) {
+                        AppLog.i(TAG, "Повторный авто-подбор ByeByeDPI отменён")
+                        shutdown()
+                        stopSelf()
+                        return@execute
+                    }
                     AppLog.e(TAG, "Повторный авто-подбор ByeByeDPI не удался", error)
                     shutdown()
                     stopForeground(STOP_FOREGROUND_DETACH)
@@ -237,18 +255,24 @@ class ObhodVpnService : VpnService() {
         else AppLog.w(TAG, outcome.message)
     }
 
-    private fun startVpn() {
+    private fun startVpn(selectionOverride: ByeByeDpiManager.Selection? = null) {
         VpnPreferences.get(this).edit()
             .putBoolean(VpnPreferences.STARTING, true).apply()
         val baseProfileId = StrategyProfiles.BYEBYEDPI_ID
         AppLog.i(TAG, "Запуск: ByeByeDPI")
+        if (cancelStartIfRequested()) return
         try {
             NativeBridge.load()
             val network = underlyingNetwork()
             val networkKey = currentNetworkKey(network)
-            val selection = ByeByeDpiManager.select(this, networkKey) { message ->
+            val selection = selectionOverride ?: ByeByeDpiManager.select(
+                this,
+                networkKey,
+                isCancelled = { stopRequested }
+            ) { message ->
                 AppLog.i(TAG, message)
             }
+            if (cancelStartIfRequested()) return
             val calibration = NetworkCalibrator.resolve(this, networkKey, network)
             AppLog.i(
                 TAG,
@@ -258,6 +282,11 @@ class ObhodVpnService : VpnService() {
             AppLog.i(TAG, "DNS Discord/system-vs-DoH: ${calibration.dnsComparison.storageValue}")
             logNetworkDetails(calibration.networkDetails)
             AppLog.i(TAG, "ByeByeDPI CLI-стратегия: ${selection.winnerId}")
+            if (cancelStartIfRequested()) return
+            val engineArgs = ByeByeDpiManager.proxyArguments(selection)
+            engineArguments = engineArgs
+            ByeByeDpiManager.stopEngineService(this)
+            if (cancelStartIfRequested()) return
             val ipv6Available = networkIdentity.hasUnderlyingIpv6Route()
             val mtu = underlyingMtu(ipv6Available)
             val resolverAddresses = network
@@ -281,16 +310,15 @@ class ObhodVpnService : VpnService() {
                     .addRoute("::", 0)
             }
             AppLog.i(TAG, "IPv6 ${if (ipv6Available) "через стратегии" else "в обход VPN"}, TUN MTU $mtu")
-            vpnInterface = vpnBuilder
-                .establish() ?: error("Android не создал VPN-интерфейс")
-
             val engineIntent = Intent(this, ByeDpiEngineService::class.java)
                 .setAction(ByeDpiEngineService.ACTION_START)
-                .putExtra(ByeDpiEngineService.EXTRA_ARGS, ByeByeDpiManager.proxyArguments(selection))
+                .putExtra(ByeDpiEngineService.EXTRA_ARGS, engineArgs)
                 .putExtra(ByeDpiEngineService.EXTRA_FOREGROUND, true)
             ContextCompat.startForegroundService(this, engineIntent)
             byedpiStarted = true
             if (!waitForByeDpiSocket()) error("ByeByeDPI SOCKS5 не начал принимать соединения")
+            vpnInterface = vpnBuilder
+                .establish() ?: error("Android не создал VPN-интерфейс")
 
             val tunnelConfig = File(filesDir, "hev-socks5-tunnel.yml").apply {
                 val ipv6Config = if (ipv6Available) "  ipv6: 'fc00::1'\n" else ""
@@ -301,7 +329,7 @@ class ObhodVpnService : VpnService() {
   ipv4: 198.18.0.1
 ${ipv6Config}  icmp: 'off'
 socks5:
-  port: 10800
+  port: ${ByeByeDpiManager.SOCKS_PORT}
   address: 127.0.0.1
   udp: 'udp'
 misc:
@@ -311,6 +339,7 @@ misc:
 """
                 )
             }
+            tunnelConfigPath = tunnelConfig.absolutePath
             if (!NativeBridge.startTunnel(vpnInterface!!.fd, tunnelConfig.absolutePath)) {
                 error("Не удалось запустить tun2socks")
             }
@@ -333,10 +362,18 @@ misc:
             publishState(true, baseProfileId)
             configuredNetworkFingerprint = currentUnderlyingNetworkFingerprint()
             registerNetworkCallback()
+            engineRestartCount = 0
+            tunnelRestartCount = 0
+            watchdogActive = true
+            networkRefreshHandler.removeCallbacks(watchdogRunnable)
+            networkRefreshHandler.postDelayed(watchdogRunnable, WATCHDOG_INTERVAL_MS)
         } catch (error: Throwable) {
-            AppLog.e(TAG, "Не удалось запустить системный обход", error)
+            if (stopRequested) {
+                AppLog.i(TAG, "Запуск системного обхода отменён")
+            } else {
+                AppLog.e(TAG, "Не удалось запустить системный обход", error)
+            }
             shutdown()
-            stopForeground(STOP_FOREGROUND_DETACH)
             publishState(false, StrategyProfiles.BYEBYEDPI_ID)
             stopSelf()
         }
@@ -344,13 +381,19 @@ misc:
 
     private fun waitForByeDpiSocket(): Boolean {
         val deadline = System.currentTimeMillis() + 8_000L
-        while (System.currentTimeMillis() < deadline) {
+        while (System.currentTimeMillis() < deadline && !stopRequested) {
             try {
-                java.net.Socket().use { socket ->
-                    socket.connect(java.net.InetSocketAddress("127.0.0.1", 10800), 250)
+                Socket().use { socket ->
+                    socket.connect(
+                        InetSocketAddress("127.0.0.1", ByeByeDpiManager.SOCKS_PORT),
+                        250
+                    )
                     socket.soTimeout = 500
-                    socket.getOutputStream().write(byteArrayOf(5, 1, 0))
-                    return socket.getInputStream().read() == 5 && socket.getInputStream().read() == 0
+                    val output = socket.getOutputStream()
+                    output.write(byteArrayOf(5, 1, 0))
+                    output.flush()
+                    val input = socket.getInputStream()
+                    return input.read() == 5 && input.read() == 0
                 }
             } catch (_: Exception) {
                 try {
@@ -380,8 +423,18 @@ misc:
         return NativeBridge.isTunnelRunning()
     }
 
+    private fun cancelStartIfRequested(): Boolean {
+        if (!stopRequested) return false
+        AppLog.i(TAG, "Запуск системного обхода отменён")
+        shutdown()
+        stopSelf()
+        return true
+    }
+
     private fun shutdown() {
+        watchdogActive = false
         starting = false
+        networkRefreshHandler.removeCallbacks(watchdogRunnable)
         networkRefreshHandler.removeCallbacks(networkRefreshRunnable)
         networkRefreshQueued = false
         unregisterNetworkCallback()
@@ -406,8 +459,136 @@ misc:
                 .onFailure { AppLog.w(TAG, "Не удалось остановить ByeByeDPI", it) }
             byedpiStarted = false
         }
+        engineArguments = null
+        tunnelConfigPath = null
         runCatching { vpnInterface?.close() }
         vpnInterface = null
+    }
+
+    private fun scheduleWatchdogCheck() {
+        if (!watchdogActive) return
+        try {
+            vpnExecutor.execute {
+                try {
+                    checkEngineHealth()
+                } catch (error: Throwable) {
+                    AppLog.e(TAG, "Не удалось проверить состояние движка", error)
+                    failAndStop("ByeByeDPI: внутренняя ошибка проверки состояния")
+                }
+                if (watchdogActive) {
+                    networkRefreshHandler.removeCallbacks(watchdogRunnable)
+                    networkRefreshHandler.postDelayed(watchdogRunnable, WATCHDOG_INTERVAL_MS)
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            watchdogActive = false
+        }
+    }
+
+    private fun checkEngineHealth() {
+        if (!watchdogActive || stopRequested || starting || rootActive || vpnInterface == null) return
+        if (!NativeBridge.isTunnelRunning()) {
+            if (tunnelRestartCount >= WATCHDOG_MAX_TUNNEL_RESTARTS) {
+                AppLog.e(TAG, "tun2socks перезапускался слишком часто")
+                failAndStop("Hev tun2socks остановился и не восстановился")
+                return
+            }
+            tunnelRestartCount++
+            AppLog.w(TAG, "tun2socks остановился; перезапускаю")
+            val descriptor = vpnInterface ?: return
+            val configPath = tunnelConfigPath ?: return
+            if (!NativeBridge.startTunnel(descriptor.fd, configPath)) {
+                if (!stopRequested && watchdogActive) {
+                    failAndStop("Hev tun2socks остановился и не восстановился")
+                }
+                return
+            }
+            val tunnelRunning = awaitTunnelRunning()
+            if (stopRequested || !watchdogActive) {
+                runCatching { NativeBridge.stopTunnel() }
+                return
+            }
+            if (!tunnelRunning) {
+                failAndStop("Hev tun2socks остановился и не восстановился")
+                return
+            }
+        } else {
+            tunnelRestartCount = 0
+        }
+        if (isByeDpiSocketAlive()) {
+            engineRestartCount = 0
+            return
+        }
+        if (!watchdogActive || stopRequested) return
+        AppLog.w(TAG, "ByeByeDPI не отвечает; перезапускаю движок")
+        if (!restartEngine() && !stopRequested && watchdogActive) {
+            failAndStop("ByeByeDPI остановился и не восстановился")
+        }
+    }
+
+    private fun restartEngine(): Boolean {
+        val args = engineArguments ?: return false
+        if (engineRestartCount >= WATCHDOG_MAX_ENGINE_RESTARTS) {
+            AppLog.e(TAG, "Движок ByeByeDPI перезапускался слишком часто")
+            return false
+        }
+        engineRestartCount++
+        return try {
+            ByeByeDpiManager.stopEngineService(this)
+            byedpiStarted = false
+            if (stopRequested || !watchdogActive) return false
+            val intent = Intent(this, ByeDpiEngineService::class.java)
+                .setAction(ByeDpiEngineService.ACTION_START)
+                .putExtra(ByeDpiEngineService.EXTRA_ARGS, args)
+                .putExtra(ByeDpiEngineService.EXTRA_FOREGROUND, true)
+            ContextCompat.startForegroundService(this, intent)
+            byedpiStarted = true
+            if (stopRequested || !watchdogActive) {
+                ByeByeDpiManager.stopEngineService(this)
+                byedpiStarted = false
+                return false
+            }
+            waitForByeDpiSocket()
+        } catch (error: Throwable) {
+            AppLog.e(TAG, "Не удалось перезапустить ByeByeDPI", error)
+            false
+        }
+    }
+
+    private fun isByeDpiSocketAlive(): Boolean {
+        repeat(2) { attempt ->
+            if (probeByeDpiSocket()) return true
+            if (attempt == 0) {
+                try {
+                    Thread.sleep(250L)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return false
+                }
+            }
+        }
+        return false
+    }
+
+    private fun probeByeDpiSocket(): Boolean = runCatching {
+        Socket().use { socket ->
+            socket.connect(InetSocketAddress("127.0.0.1", ByeByeDpiManager.SOCKS_PORT), 400)
+            socket.soTimeout = 600
+            val output = socket.getOutputStream()
+            output.write(byteArrayOf(5, 1, 0))
+            output.flush()
+            val input = socket.getInputStream()
+            input.read() == 5 && input.read() == 0
+        }
+    }.getOrDefault(false)
+
+    private fun failAndStop(message: String) {
+        AppLog.e(TAG, message)
+        VpnPreferences.get(this).edit()
+            .putString(VpnPreferences.LAST_ERROR, message)
+            .apply()
+        shutdown()
+        stopSelf()
     }
 
     private fun currentProfile(): String =
@@ -460,7 +641,7 @@ misc:
                     synchronized(this) { networkRefreshQueued = false }
                 }
             }
-        } catch (error: java.util.concurrent.RejectedExecutionException) {
+        } catch (error: RejectedExecutionException) {
             networkRefreshQueued = false
             AppLog.w(TAG, "Сетевое событие после остановки сервиса проигнорировано", error)
         }
@@ -544,18 +725,21 @@ misc:
 
     override fun onDestroy() {
         stopRequested = true
+        watchdogActive = false
         runCatching { unregisterReceiver(byeDpiLogReceiver) }
         shutdown()
-        vpnExecutor.shutdown()
+        vpnExecutor.shutdownNow()
         super.onDestroy()
     }
 
     override fun onRevoke() {
         stopRequested = true
-        vpnExecutor.execute {
-            deactivateRootIfNeeded()
-            shutdown()
-            stopSelf()
-        }
+        runCatching {
+            vpnExecutor.execute {
+                deactivateRootIfNeeded()
+                shutdown()
+                stopSelf()
+            }
+        }.onFailure { AppLog.w(TAG, "Не удалось обработать отзыв VPN", it) }
     }
 }

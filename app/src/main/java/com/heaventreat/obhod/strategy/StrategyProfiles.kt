@@ -11,7 +11,6 @@ object StrategyProfiles {
     const val ROOT_ID = "root"
     const val DEFAULT_ID = BYEBYEDPI_ID
 
-    /** Stored by versions that managed the old SULinux module; migrated on read. */
     internal const val LEGACY_ROOT_ID = "sulinux"
 
     val options = listOf(

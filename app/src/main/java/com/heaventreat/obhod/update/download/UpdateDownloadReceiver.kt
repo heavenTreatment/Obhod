@@ -1,14 +1,13 @@
 package com.heaventreat.obhod.update.download
-import com.heaventreat.obhod.update.install.UpdateInstallFlow
-import com.heaventreat.obhod.update.model.UpdateDownloadStage
-import com.heaventreat.obhod.update.notification.UpdateNotifications
-import com.heaventreat.obhod.update.preferences.UpdatePreferences
 
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.heaventreat.obhod.logging.AppLog
+import com.heaventreat.obhod.update.install.UpdateInstallFlow
+import com.heaventreat.obhod.update.model.UpdateDownloadStage
+import com.heaventreat.obhod.update.preferences.UpdatePreferences
 
 class UpdateDownloadReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -22,14 +21,7 @@ class UpdateDownloadReceiver : BroadcastReceiver() {
                     AppLog.w(TAG, "Update APK download failed")
                     return@Thread
                 }
-                UpdateInstallFlow.installDownloadedApk(context, downloadId)
-            } catch (error: Exception) {
-                val tag = UpdatePreferences.downloadTag(context).orEmpty()
-                AppLog.e(TAG, "Could not prepare downloaded update", error)
-                UpdatePreferences.clearDismissedTag(context, tag)
-                UpdatePreferences.clearDownload(context)
-                context.getSystemService(DownloadManager::class.java).remove(downloadId)
-                UpdateNotifications.showInstallError(context, tag)
+                UpdateInstallFlow.ensureInstallStarted(context, downloadId)
             } finally {
                 pendingResult.finish()
             }

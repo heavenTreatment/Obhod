@@ -51,14 +51,7 @@ internal data class TransferTestResult(
     val tlsHandshakeMs: Long?,
     val transferMs: Long?,
     val httpStatus: Int?
-) {
-    fun asLogMessage(): String =
-        "[SELFTEST] service=$service attempt=$attempt outcome=$outcome bytes=$bytesReceived " +
-            "elapsed_ms=$elapsedMs socks_ms=${socksConnectMs ?: "-"} " +
-            "doh_ms=${dohResolveMs ?: "-"} " +
-            "tls_ms=${tlsHandshakeMs ?: "-"} transfer_ms=${transferMs ?: "-"} " +
-            "http=${httpStatus ?: "-"}"
-}
+)
 
 internal data class TransferServiceStats(
     val service: String,
@@ -212,6 +205,7 @@ internal object ConnectivitySelfTest {
         network: Network?,
         attempt: Int
     ): TransferTestResult {
+        // setup
         val startedAtNanos = System.nanoTime()
         val addresses = network?.let { resolveAddresses(target.host, it) }.orEmpty()
         val dohResolveMs = elapsedMs(startedAtNanos)
@@ -221,6 +215,7 @@ internal object ConnectivitySelfTest {
         val tlsHandshakeMs = AtomicLong(-1)
         val transferMs = AtomicLong(-1)
         val httpStatus = AtomicInteger(-1)
+        // guard
         if (address == null) {
             return result(
                 target,
@@ -241,6 +236,7 @@ internal object ConnectivitySelfTest {
         val executor = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "obhod-transfer-test").apply { isDaemon = true }
         }
+        // run
         val future = executor.submit<TransferTestResult> {
             try {
                 transfer(
@@ -310,6 +306,7 @@ internal object ConnectivitySelfTest {
             }
         }
 
+        // result
         return try {
             future.get(
                 (config.hostTimeoutSeconds * 1000L - elapsedMs(startedAtNanos)).coerceAtLeast(1),
@@ -359,6 +356,7 @@ internal object ConnectivitySelfTest {
         transferMs: AtomicLong,
         httpStatus: AtomicInteger
     ): TransferTestResult {
+        // setup
         val socket = Socket()
         activeSocket.set(socket)
         try {
@@ -374,6 +372,7 @@ internal object ConnectivitySelfTest {
             val input = BufferedInputStream(socket.getInputStream())
             val output = socket.getOutputStream()
 
+            // socks
             output.write(byteArrayOf(5, 1, 0))
             output.flush()
             val greeting = readExact(input, socket, config, startedAtNanos, 2)
@@ -398,6 +397,7 @@ internal object ConnectivitySelfTest {
                 TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - socksStartedAtNanos)
             )
 
+            // tls
             phase.set(Phase.TLS)
             val tlsStarted = System.nanoTime()
             val tlsSocket = SSLContext.getDefault().socketFactory
@@ -413,6 +413,7 @@ internal object ConnectivitySelfTest {
                 TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - tlsStarted)
             )
 
+            // headers
             phase.set(Phase.HTTP_HEADERS)
             writeHttpRequest(tlsSocket, target, config)
             val reader = BufferedInputStream(tlsSocket.inputStream)
@@ -453,6 +454,7 @@ internal object ConnectivitySelfTest {
                 }
             }
 
+            // body
             phase.set(Phase.BODY)
             transferMs.set(0)
             val bodyOutcome = when {
@@ -561,8 +563,8 @@ internal object ConnectivitySelfTest {
                 val chunkSize = sizeLine.substringBefore(';').trim().toLongOrNull(16)
                     ?: throw SelfTestFailure("invalid_chunk_size")
                 if (chunkSize == 0L) {
+                    // Пропустить trailer-заголовки до пустой строки.
                     while (readHttpLine(input, socket, config, startedAtNanos)?.isNotEmpty() == true) {
-                        Unit
                     }
                     return if (bytesReceived.get() > 0) "response_complete" else "empty_body"
                 }

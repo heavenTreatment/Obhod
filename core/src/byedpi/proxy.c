@@ -42,12 +42,15 @@
 #endif
 
 
-int server_fd;
+int server_fd = -1;
 static volatile sig_atomic_t cancel_requested;
 
 static void on_cancel(int sig) {
     cancel_requested = 1;
-    shutdown(server_fd, SHUT_RDWR);
+    int fd = __atomic_load_n(&server_fd, __ATOMIC_ACQUIRE);
+    if (fd >= 0) {
+        shutdown(fd, SHUT_RDWR);
+    }
 }
 
 void dump_all_cache(void);
@@ -218,7 +221,6 @@ int resp_error(int fd, int e, int flag)
         return send(fd, r, sizeof(r) - 1, 0);
     }
     #ifdef __linux__
-    //if (e == ECONNREFUSED || e == ETIMEDOUT) {
     else if (e) {
         struct linger l = { .l_onoff = 1 };
         if (setsockopt(fd,
@@ -507,7 +509,6 @@ static int udp_associate(struct poolhd *pool,
         close(ufd);
         return -1;
     }
-    //
     socklen_t sz = sizeof(addr);
 
     if (getsockname(val->fd, &addr.sa, &sz)) {
@@ -1021,14 +1022,16 @@ int on_ignore(struct poolhd *pool, struct eval *val, int etype)
 int start_event_loop(int srvfd)
 {
     cancel_requested = 0;
-    server_fd = srvfd;
+    __atomic_store_n(&server_fd, srvfd, __ATOMIC_RELEASE);
 
     struct poolhd *pool = init_pool(params.max_open * 2 + 1);
     if (!pool) {
+        __atomic_store_n(&server_fd, -1, __ATOMIC_RELEASE);
         close(srvfd);
         return -1;
     }
     if (!add_event(pool, &on_accept, srvfd, POLLIN)) {
+        __atomic_store_n(&server_fd, -1, __ATOMIC_RELEASE);
         destroy_pool(pool);
         close(srvfd);
         return -1;
@@ -1036,6 +1039,7 @@ int start_event_loop(int srvfd)
     loop_event(pool);
 
     LOG(LOG_S, "exit\n");
+    __atomic_store_n(&server_fd, -1, __ATOMIC_RELEASE);
     destroy_pool(pool);
     return 0;
 }

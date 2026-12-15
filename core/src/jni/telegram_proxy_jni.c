@@ -20,10 +20,14 @@ static int ensure_loaded(void) {
     if (proxy_library == NULL) {
         void *library = dlopen("libtgwsproxy.so", RTLD_NOW | RTLD_LOCAL);
         if (library != NULL) {
-            start_proxy_fn start = (start_proxy_fn) dlsym(library, "StartProxy");
-            stop_proxy_fn stop = (stop_proxy_fn) dlsym(library, "StopProxy");
-            set_pool_size_fn pool = (set_pool_size_fn) dlsym(library, "SetPoolSize");
-            set_cache_dir_fn cache = (set_cache_dir_fn) dlsym(library, "SetCfProxyCacheDir");
+            start_proxy_fn start;
+            stop_proxy_fn stop;
+            set_pool_size_fn pool;
+            set_cache_dir_fn cache;
+            *(void **) (&start) = dlsym(library, "StartProxy");
+            *(void **) (&stop) = dlsym(library, "StopProxy");
+            *(void **) (&pool) = dlsym(library, "SetPoolSize");
+            *(void **) (&cache) = dlsym(library, "SetCfProxyCacheDir");
             if (start != NULL && stop != NULL && pool != NULL && cache != NULL) {
                 proxy_start = start;
                 proxy_stop = stop;
@@ -45,31 +49,40 @@ Java_com_heaventreat_obhod_proxy_NativeTelegramProxy_nativeStart(
     JNIEnv *env, jclass clazz, jstring host, jint port,
     jstring secret, jstring cache_dir) {
     (void) clazz;
+    if (host == NULL || secret == NULL) return -1;
     if (!ensure_loaded()) return -1;
 
-    const char *host_chars = (*env)->GetStringUTFChars(env, host, NULL);
-    if (host_chars == NULL) return -1;
-    const char *secret_chars = (*env)->GetStringUTFChars(env, secret, NULL);
-    if (secret_chars == NULL) {
-        (*env)->ReleaseStringUTFChars(env, host, host_chars);
-        return -1;
-    }
-    const char *cache_chars = cache_dir != NULL
-        ? (*env)->GetStringUTFChars(env, cache_dir, NULL) : "";
-    if (cache_chars == NULL) {
-        (*env)->ReleaseStringUTFChars(env, secret, secret_chars);
-        (*env)->ReleaseStringUTFChars(env, host, host_chars);
-        return -1;
+    jint result = -1;
+    const char *host_chars = NULL;
+    const char *secret_chars = NULL;
+    const char *cache_chars = NULL;
+
+    host_chars = (*env)->GetStringUTFChars(env, host, NULL);
+    if (host_chars == NULL) goto done;
+    secret_chars = (*env)->GetStringUTFChars(env, secret, NULL);
+    if (secret_chars == NULL) goto done;
+
+    if (cache_dir != NULL) {
+        cache_chars = (*env)->GetStringUTFChars(env, cache_dir, NULL);
+        if (cache_chars == NULL) goto done;
+    } else {
+        cache_chars = "";
     }
 
     proxy_set_pool_size(4);
     proxy_set_cache_dir(cache_chars);
-    const jint result = (jint) proxy_start(
-        host_chars, (int) port, "", secret_chars, 1);
+    result = proxy_start(host_chars, port, "", secret_chars, 1);
 
-    if (cache_dir != NULL) (*env)->ReleaseStringUTFChars(env, cache_dir, cache_chars);
-    (*env)->ReleaseStringUTFChars(env, secret, secret_chars);
-    (*env)->ReleaseStringUTFChars(env, host, host_chars);
+done:
+    if (cache_dir != NULL && cache_chars != NULL) {
+        (*env)->ReleaseStringUTFChars(env, cache_dir, cache_chars);
+    }
+    if (secret_chars != NULL) {
+        (*env)->ReleaseStringUTFChars(env, secret, secret_chars);
+    }
+    if (host_chars != NULL) {
+        (*env)->ReleaseStringUTFChars(env, host, host_chars);
+    }
     return result;
 }
 
@@ -79,5 +92,5 @@ Java_com_heaventreat_obhod_proxy_NativeTelegramProxy_nativeStop(
     (void) env;
     (void) clazz;
     if (!ensure_loaded()) return -1;
-    return (jint) proxy_stop();
+    return proxy_stop();
 }

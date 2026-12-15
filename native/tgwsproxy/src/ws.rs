@@ -181,10 +181,6 @@ impl RawWebSocket {
         self.closed.load(Ordering::Relaxed)
     }
 
-    pub fn transport_closing(&self) -> bool {
-        self.is_closed()
-    }
-
     pub async fn send(&self, data: &[u8]) -> Result<(), WsError> {
         if self.is_closed() {
             return Err(WsError::Other("WebSocket closed".to_string()));
@@ -484,7 +480,7 @@ pub fn build_frame(opcode: u8, data: &[u8], mask: bool) -> Vec<u8> {
     if mask {
         header_size += 4;
     }
-    if length >= 126 && length < 65536 {
+    if (126..65536).contains(&length) {
         header_size += 2;
     } else if length >= 65536 {
         header_size += 8;
@@ -564,9 +560,7 @@ pub fn ws_connect_timeout(timeout: f64) -> Duration {
 }
 
 pub fn ws_handshake_timeout(total: Duration) -> Duration {
-    if total <= Duration::ZERO {
-        Duration::from_secs(3)
-    } else if total > Duration::from_secs(3) {
+    if total <= Duration::ZERO || total > Duration::from_secs(3) {
         Duration::from_secs(3)
     } else {
         total
@@ -574,8 +568,24 @@ pub fn ws_handshake_timeout(total: Duration) -> Duration {
 }
 
 fn server_name(domain: &str) -> ServerName<'static> {
-    ServerName::try_from(domain.to_string())
-        .unwrap_or_else(|_| ServerName::IpAddress("127.0.0.1".parse::<IpAddr>().unwrap().into()))
+    ServerName::try_from(domain.to_string()).unwrap_or_else(|_| {
+        ServerName::IpAddress(
+            "127.0.0.1"
+                .parse::<IpAddr>()
+                .expect("loopback address is valid")
+                .into(),
+        )
+    })
+}
+
+fn ws_http_request(path: &str, domain: &str) -> String {
+    let mut ws_key_bytes = [0u8; 16];
+    rand::thread_rng().fill_bytes(&mut ws_key_bytes);
+    let ws_key = base64::engine::general_purpose::STANDARD.encode(ws_key_bytes);
+    format!(
+        "GET {} HTTP/1.1\r\nHost: {}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {}\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: binary\r\n\r\n",
+        path, domain, ws_key
+    )
 }
 
 async fn handshake_tls(
@@ -585,13 +595,7 @@ async fn handshake_tls(
     path: &str,
     timeout: Duration,
 ) -> Result<RawWebSocket, WsError> {
-    let mut ws_key_bytes = [0u8; 16];
-    rand::thread_rng().fill_bytes(&mut ws_key_bytes);
-    let ws_key = base64::engine::general_purpose::STANDARD.encode(ws_key_bytes);
-    let req = format!(
-        "GET {} HTTP/1.1\r\nHost: {}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {}\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: binary\r\n\r\n",
-        path, domain, ws_key
-    );
+    let req = ws_http_request(path, domain);
     match tokio::time::timeout(timeout, write_half.write_all(req.as_bytes())).await {
         Ok(Ok(())) => {}
         Ok(Err(e)) => return Err(WsError::Io(e)),
@@ -624,13 +628,7 @@ async fn handshake_plain(
     path: &str,
     timeout: Duration,
 ) -> Result<RawWebSocket, WsError> {
-    let mut ws_key_bytes = [0u8; 16];
-    rand::thread_rng().fill_bytes(&mut ws_key_bytes);
-    let ws_key = base64::engine::general_purpose::STANDARD.encode(ws_key_bytes);
-    let req = format!(
-        "GET {} HTTP/1.1\r\nHost: {}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {}\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: binary\r\n\r\n",
-        path, domain, ws_key
-    );
+    let req = ws_http_request(path, domain);
     match tokio::time::timeout(timeout, write_half.write_all(req.as_bytes())).await {
         Ok(Ok(())) => {}
         Ok(Err(e)) => return Err(WsError::Io(e)),
@@ -804,16 +802,6 @@ pub async fn ws_connect_once_full(
     handshake_tls(read_half, write_half, domain, path, timeout).await
 }
 
-// wsConnect
-pub async fn ws_connect(
-    ip: &str,
-    domain: &str,
-    path: &str,
-    timeout: f64,
-) -> Result<RawWebSocket, WsError> {
-    ws_connect_full_opts(ip, domain, path, timeout, None, None).await
-}
-
 pub async fn ws_connect_full_opts(
     ip: &str,
     domain: &str,
@@ -833,7 +821,7 @@ pub async fn ws_connect_full_opts(
     };
 
     match ws_connect_once_full(&primary_addr, domain, path, attempt_timeout, sni, secure).await {
-        Ok(ws) => return Ok(ws),
+        Ok(ws) => Ok(ws),
         Err(e) => {
             if primary_addr == domain && primary_addr.parse::<IpAddr>().is_err() {
                 if let Some(resolved) = crate::cfproxy::resolve_doh(domain).await {

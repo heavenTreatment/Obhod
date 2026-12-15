@@ -1,10 +1,7 @@
 package com.heaventreat.obhod.update.install
-import com.heaventreat.obhod.update.model.ReleaseVersion
-import com.heaventreat.obhod.update.notification.UpdateNotifications
-import com.heaventreat.obhod.update.preferences.UpdatePreferences
 
-import android.app.DownloadManager
 import android.app.ActivityOptions
+import android.app.DownloadManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -13,16 +10,65 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import com.heaventreat.obhod.logging.AppLog
+import com.heaventreat.obhod.update.model.ReleaseVersion
+import com.heaventreat.obhod.update.notification.UpdateNotifications
+import com.heaventreat.obhod.update.preferences.UpdatePreferences
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 internal object UpdateInstallFlow {
     private const val TAG = "AppUpdate"
     private const val STATUS_ACTION = "com.heaventreat.obhod.UPDATE_INSTALL_STATUS"
     private const val DOWNLOAD_ID_EXTRA = "download_id"
     private const val MAX_APK_BYTES = 512L * 1024 * 1024
+
+    private val installLock = Any()
+    private val inFlightDownloads = mutableSetOf<Long>()
+    private val foregroundActive = AtomicBoolean(false)
+    private val _pendingConfirmation = MutableStateFlow<Intent?>(null)
+    val pendingConfirmation: StateFlow<Intent?> = _pendingConfirmation.asStateFlow()
+
+    fun setForegroundActive(active: Boolean) {
+        foregroundActive.set(active)
+    }
+
+    fun consumePendingConfirmation(): Intent? = synchronized(installLock) {
+        val intent = _pendingConfirmation.value
+        _pendingConfirmation.value = null
+        intent
+    }
+
+    fun ensureInstallStarted(context: Context, downloadId: Long? = UpdatePreferences.downloadId(context)) {
+        val targetId = downloadId?.takeIf { it >= 0L } ?: return
+        if (UpdatePreferences.downloadId(context) != targetId) return
+        if (UpdatePreferences.isInstallPrompted(context)) return
+
+        synchronized(installLock) {
+            if (UpdatePreferences.isInstallPrompted(context)) return
+            if (!inFlightDownloads.add(targetId)) return
+        }
+
+        val appContext = context.applicationContext
+        try {
+            UpdatePreferences.setInstalling(appContext, true)
+            installDownloadedApk(appContext, targetId)
+        } catch (error: Exception) {
+            val tag = UpdatePreferences.downloadTag(appContext).orEmpty()
+            AppLog.e(TAG, "Could not prepare downloaded update", error)
+            fail(appContext, targetId, tag, error.message ?: "Could not prepare downloaded update")
+        } finally {
+            UpdatePreferences.setInstalling(appContext, false)
+            synchronized(installLock) {
+                inFlightDownloads.remove(targetId)
+            }
+        }
+    }
 
     fun installDownloadedApk(context: Context, downloadId: Long) {
         val tag = UpdatePreferences.downloadTag(context)
@@ -85,7 +131,9 @@ internal object UpdateInstallFlow {
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
             .apply {
                 setAppPackageName(context.packageName)
-                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
+                }
                 setAppLabel(context.applicationInfo.loadLabel(context.packageManager))
             }
         val sessionId = packageInstaller.createSession(params)
@@ -122,26 +170,33 @@ internal object UpdateInstallFlow {
         val tag = UpdatePreferences.downloadTag(context).orEmpty()
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                UpdatePreferences.setInstalling(context, false)
+                UpdatePreferences.markInstallPrompted(context)
                 val confirmationIntent = getConfirmationIntent(intent)
                 if (confirmationIntent == null) {
                     fail(context, downloadId, tag, "Installer confirmation intent is missing")
                     return
                 }
                 UpdateNotifications.showInstall(context, confirmationIntent, tag)
-                try {
-                    launchConfirmationActivity(context, confirmationIntent)
-                } catch (error: Exception) {
-                    AppLog.w(TAG, "Could not launch installer UI; notification was posted", error)
+                _pendingConfirmation.value = confirmationIntent
+                if (!foregroundActive.get()) {
+                    try {
+                        launchConfirmationActivity(context, confirmationIntent)
+                    } catch (error: Exception) {
+                        AppLog.w(TAG, "Could not launch installer UI; notification was posted", error)
+                    }
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> {
-                context.getSystemService(DownloadManager::class.java).remove(downloadId)
+                _pendingConfirmation.value = null
+                if (downloadId >= 0L) {
+                    context.getSystemService(DownloadManager::class.java).remove(downloadId)
+                }
                 UpdatePreferences.clearDownload(context)
                 UpdateNotifications.cancel(context)
                 AppLog.i(TAG, "Version $tag installed")
             }
             else -> {
+                _pendingConfirmation.value = null
                 val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                     ?: "Package installer rejected the update"
                 fail(context, downloadId, tag, message)
@@ -175,7 +230,7 @@ internal object UpdateInstallFlow {
                     ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
             }
         }
-        val launchIntent = confirmationIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val launchIntent = Intent(confirmationIntent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val pendingIntent = PendingIntent.getActivity(
             context,
             4202,
