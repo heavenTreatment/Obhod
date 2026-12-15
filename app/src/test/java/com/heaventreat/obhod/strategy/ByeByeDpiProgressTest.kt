@@ -24,19 +24,15 @@ class ByeByeDpiProgressTest {
             ByeByeDpiManager.classifyOutcome(
                 passed = 0,
                 required = 4,
-                degraded = 0,
-                rescued = 0,
-                baselineBlockedActive = 2
+                degraded = 0
             )
         )
         assertEquals(
-            ByeByeDpiManager.OutcomeKind.PARTIAL,
+            ByeByeDpiManager.OutcomeKind.GOOD,
             ByeByeDpiManager.classifyOutcome(
                 passed = 4,
                 required = 4,
-                degraded = 0,
-                rescued = 0,
-                baselineBlockedActive = 2
+                degraded = 0
             )
         )
         assertEquals(
@@ -44,9 +40,7 @@ class ByeByeDpiProgressTest {
             ByeByeDpiManager.classifyOutcome(
                 passed = 5,
                 required = 4,
-                degraded = 0,
-                rescued = 1,
-                baselineBlockedActive = 2
+                degraded = 0
             )
         )
         assertEquals(
@@ -54,19 +48,7 @@ class ByeByeDpiProgressTest {
             ByeByeDpiManager.classifyOutcome(
                 passed = 5,
                 required = 4,
-                degraded = 1,
-                rescued = 2,
-                baselineBlockedActive = 2
-            )
-        )
-        assertEquals(
-            ByeByeDpiManager.OutcomeKind.GOOD,
-            ByeByeDpiManager.classifyOutcome(
-                passed = 6,
-                required = 4,
-                degraded = 0,
-                rescued = 0,
-                baselineBlockedActive = 0
+                degraded = 1
             )
         )
     }
@@ -140,14 +122,46 @@ class ByeByeDpiProgressTest {
     }
 
     @Test
+    fun candidateDesyncIsScopedToTestHostsAndUdpFakesAreRemoved() {
+        assertEquals(
+            listOf(
+                "-s1+s",
+                "-H", ":youtube.com discord.com",
+                "-At,r,s,c",
+                "-d1",
+                "-H", ":youtube.com discord.com"
+            ),
+            AutoStrategyProbe.scopeCandidateArguments(
+                listOf("-s1+s", "-a1", "-At,r,s,c", "-d1"),
+                listOf("youtube.com", "discord.com")
+            )
+        )
+        assertEquals(
+            listOf("-H", ":youtube.com", "-A", "t", "-d1", "-H", ":youtube.com"),
+            AutoStrategyProbe.scopeCandidateArguments(
+                listOf("-A", "t", "-d1", "-a", "1"),
+                listOf("youtube.com")
+            )
+        )
+    }
+
+    @Test
     fun bodyAcceptabilityHandlesSmallEofCloudflareAndTruncatedBodies() {
         assertEquals(
             true,
-            AutoStrategyProbe.isBodyAcceptable(204, null, 0, true, 8192, 262144)
+            AutoStrategyProbe.isBodyAcceptable(204, null, 0, true, 1, 262144)
         )
         assertEquals(
             true,
-            AutoStrategyProbe.isBodyAcceptable(403, null, 0, true, 8192, 262144)
+            AutoStrategyProbe.isBodyAcceptable(403, null, 0, true, 1, 262144)
+        )
+        assertEquals(
+            true,
+            AutoStrategyProbe.isBodyAcceptable(200, 262144, 1, false, 1, 262144)
+        )
+        assertEquals(
+            false,
+            AutoStrategyProbe.isBodyAcceptable(200, 262144, 0, false, 1, 262144)
         )
         assertEquals(
             true,

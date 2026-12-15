@@ -1,10 +1,18 @@
 {
-  "version": 4,
+  "version": 7,
   "requests": 2,
-  "timeout_ms": 2500,
+  "timeout_ms": 5000,
   "concurrency": 6,
-  "min_bytes": 8192,
+  "min_bytes": 1,
   "max_bytes": 262144,
+  "desync_hosts": [
+    "youtube.com",
+    "discord.com",
+    "instagram.com",
+    "x.com",
+    "rutracker.org",
+    "facebook.com"
+  ],
   "sites": [
     "https://www.youtube.com/",
     "https://discord.com/",

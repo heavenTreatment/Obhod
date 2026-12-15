@@ -572,8 +572,8 @@ ssize_t desync(struct poolhd *pool,
             continue;
         }
         if (pos < 0 || pos < lp) {
-            LOG(LOG_E, "split cancel: pos=%ld-%ld, n=%zd\n", lp, pos, n);
-            break;
+            LOG(LOG_S, "split skip: pos=%ld-%ld, n=%zd\n", lp, pos, n);
+            continue;
         }
         if (pos > n) {
             LOG(LOG_E, "pos reduced: %ld -> %ld\n", pos, n);

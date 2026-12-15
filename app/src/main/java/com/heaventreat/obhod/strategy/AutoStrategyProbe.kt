@@ -41,6 +41,7 @@ internal object AutoStrategyProbe {
         val minBytes: Long,
         val maxBytes: Long,
         val sites: List<String>,
+        val desyncHosts: List<String>,
         val candidates: List<Candidate>
     )
 
@@ -70,12 +71,6 @@ internal object AutoStrategyProbe {
             .bufferedReader().use { it.readLines() }
             .map(String::trim)
             .filter(String::isNotEmpty)
-        val candidates = rawCandidates.mapIndexed { index, raw ->
-            val arguments = shellWords(raw.replace("{sni}", "google.com"))
-            Candidate("byedpi-%02d".format(index + 1), index + 1, arguments)
-        }
-        require(candidates.isNotEmpty()) { "ByeByeDPI strategy list is empty" }
-
         val sites = mutableListOf<String>()
         root.optJSONArray("sites")?.let { list ->
             for (index in 0 until list.length()) {
@@ -83,6 +78,22 @@ internal object AutoStrategyProbe {
             }
         }
         require(sites.isNotEmpty()) { "autotest.json has no test sites" }
+        val desyncHosts = mutableListOf<String>()
+        root.optJSONArray("desync_hosts")?.let { list ->
+            for (index in 0 until list.length()) {
+                list.optString(index).trim().lowercase()
+                    .takeIf(String::isNotBlank)?.let(desyncHosts::add)
+            }
+        }
+        require(desyncHosts.isNotEmpty()) { "autotest.json has no desync hosts" }
+        val candidates = rawCandidates.mapIndexed { index, raw ->
+            val arguments = scopeCandidateArguments(
+                shellWords(raw.replace("{sni}", "google.com")),
+                desyncHosts
+            )
+            Candidate("byedpi-%02d".format(index + 1), index + 1, arguments)
+        }
+        require(candidates.isNotEmpty()) { "ByeByeDPI strategy list is empty" }
         return Config(
             version = root.optInt("version", 1),
             requests = root.optInt("requests", 2),
@@ -91,8 +102,37 @@ internal object AutoStrategyProbe {
             minBytes = root.optLong("min_bytes", 8192),
             maxBytes = root.optLong("max_bytes", 262144),
             sites = sites,
+            desyncHosts = desyncHosts.distinct(),
             candidates = candidates
         )
+    }
+
+    internal fun scopeCandidateArguments(
+        arguments: List<String>,
+        desyncHosts: List<String>
+    ): List<String> {
+        require(desyncHosts.isNotEmpty())
+        val hostList = ":${desyncHosts.joinToString(" ")}"
+        val scoped = mutableListOf<String>()
+        var index = 0
+        while (index < arguments.size) {
+            val argument = arguments[index]
+            when {
+                argument == "-a" -> index += 2
+                argument.matches(Regex("-a\\d+")) -> index++
+                else -> {
+                    if (argument == "-A" || argument.startsWith("-A") ||
+                        argument == "--auto" || argument.startsWith("--auto=")
+                    ) {
+                        scoped += listOf("-H", hostList)
+                    }
+                    scoped += argument
+                    index++
+                }
+            }
+        }
+        scoped += listOf("-H", hostList)
+        return scoped
     }
 
     internal fun isRedirectStatus(code: Int): Boolean =
@@ -120,15 +160,18 @@ internal object AutoStrategyProbe {
         eofReached: Boolean,
         minBytes: Long,
         maxBytes: Long
-    ): Boolean = when {
-        statusCode == 204 || statusCode == 205 -> true
-        statusCode in 200..299 -> when {
-            contentLength != null && contentLength > 0L ->
-                actualBytes >= minOf(contentLength, minBytes, maxBytes)
-            else -> actualBytes >= minBytes || (eofReached && actualBytes > 0L)
+    ): Boolean {
+        val requiredBytes = minBytes.coerceAtLeast(1L)
+        return when {
+            statusCode == 204 || statusCode == 205 -> true
+            statusCode in 200..299 -> when {
+                contentLength != null && contentLength > 0L ->
+                    actualBytes >= minOf(contentLength, requiredBytes, maxBytes)
+                else -> actualBytes >= requiredBytes || (eofReached && actualBytes > 0L)
+            }
+            statusCode == 401 || statusCode == 403 || statusCode == 429 -> true
+            else -> false
         }
-        statusCode == 401 || statusCode == 403 || statusCode == 429 -> true
-        else -> false
     }
 
     private fun shellWords(source: String): List<String> {
@@ -482,7 +525,7 @@ internal object AutoStrategyProbe {
     ): BodyReadOutcome? {
         val buffer = ByteArray(8192)
         var actual = 0L
-        val sufficientBytes = maxOf(minBytes, 24_576L).coerceAtMost(limit)
+        val sufficientBytes = minBytes.coerceAtLeast(1L).coerceAtMost(limit)
         val targetGoal = if (contentLength != null && contentLength > 0L) {
             minOf(contentLength, sufficientBytes)
         } else {
@@ -522,7 +565,7 @@ internal object AutoStrategyProbe {
     ): BodyReadOutcome? {
         val buffer = ByteArray(8192)
         var actual = 0L
-        val targetGoal = maxOf(minBytes, 24_576L).coerceAtMost(limit)
+        val targetGoal = minBytes.coerceAtLeast(1L).coerceAtMost(limit)
         while (actual < limit && !Thread.currentThread().isInterrupted) {
             val sizeLine = readHttpLine(input, socket, deadlineNanos) ?: return null
             val chunkSize = sizeLine.substringBefore(';').trim().toLongOrNull(16) ?: return null

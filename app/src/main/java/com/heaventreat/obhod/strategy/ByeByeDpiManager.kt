@@ -107,13 +107,10 @@ internal object ByeByeDpiManager {
     internal fun classifyOutcome(
         passed: Int,
         required: Int,
-        degraded: Int,
-        rescued: Int,
-        baselineBlockedActive: Int
+        degraded: Int
     ): OutcomeKind = when {
         passed <= 0 -> OutcomeKind.FAILED
-        degraded == 0 && passed >= required && (baselineBlockedActive == 0 || rescued > 0) ->
-            OutcomeKind.GOOD
+        degraded == 0 && passed >= required -> OutcomeKind.GOOD
 
         else -> OutcomeKind.PARTIAL
     }
@@ -393,9 +390,7 @@ internal object ByeByeDpiManager {
                 val kind = classifyOutcome(
                     passed = probeReport.passedCount,
                     required = required,
-                    degraded = degraded,
-                    rescued = rescued,
-                    baselineBlockedActive = baselineBlockedActive
+                    degraded = degraded
                 )
                 val evaluation = CandidateEvaluation(
                     id = candidate.id,
@@ -422,12 +417,13 @@ internal object ByeByeDpiManager {
                     context,
                     onProgress,
                     "ByeByeDPI: ${candidate.id} — ${evaluation.passed}/${config.sites.size} " +
-                            "(спасено $rescued, потерь $degraded)"
+                            "(проверено ${effectiveActive.size}, результат $kind; " +
+                            "спасено $rescued, потерь $degraded)"
                 )
                 if (shouldStopEarly(fullAnalysis, kind)) break
             }
 
-            val chosen = best?.takeIf { it.passed > 0 } ?: run {
+            val chosen = best?.takeIf { it.kind == OutcomeKind.GOOD } ?: run {
                 saveResult(context, config.version, networkKey, config.sites.size, scores, outcomes)
                 return null
             }

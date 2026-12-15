@@ -156,15 +156,15 @@ class ByeDpiEngineService : Service() {
 
     private fun enterForeground() {
         ObhodNotifications.createChannel(this)
-        val notification = ObhodNotifications.buildEngine(this)
+        val notification = ObhodNotifications.build(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
-                ObhodNotifications.ENGINE_NOTIFICATION_ID,
+                ObhodNotifications.NOTIFICATION_ID,
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
             )
         } else {
-            startForeground(ObhodNotifications.ENGINE_NOTIFICATION_ID, notification)
+            startForeground(ObhodNotifications.NOTIFICATION_ID, notification)
         }
     }
 

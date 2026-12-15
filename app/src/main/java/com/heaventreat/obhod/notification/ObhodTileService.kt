@@ -1,9 +1,12 @@
 package com.heaventreat.obhod.notification
 
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
@@ -15,6 +18,24 @@ import com.heaventreat.obhod.vpn.service.ObhodVpnService
 import com.heaventreat.obhod.vpn.VpnPreferences
 
 class ObhodTileService : TileService() {
+    private var preferenceListenerRegistered = false
+    private var stateReceiverRegistered = false
+    private val preferenceListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == VpnPreferences.RUNNING ||
+                key == VpnPreferences.STARTING ||
+                key == VpnPreferences.PROFILE ||
+                key == VpnPreferences.SELECTED_PROFILE
+            ) {
+                updateTileState()
+            }
+        }
+    private val stateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            updateTileState()
+        }
+    }
+
     override fun onTileAdded() {
         super.onTileAdded()
         updateTileState()
@@ -22,7 +43,32 @@ class ObhodTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
+        if (!preferenceListenerRegistered) {
+            VpnPreferences.get(this).registerOnSharedPreferenceChangeListener(preferenceListener)
+            preferenceListenerRegistered = true
+        }
+        if (!stateReceiverRegistered) {
+            ContextCompat.registerReceiver(
+                this,
+                stateReceiver,
+                IntentFilter(ObhodVpnService.ACTION_STATE_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            stateReceiverRegistered = true
+        }
         updateTileState()
+    }
+
+    override fun onStopListening() {
+        if (preferenceListenerRegistered) {
+            VpnPreferences.get(this).unregisterOnSharedPreferenceChangeListener(preferenceListener)
+            preferenceListenerRegistered = false
+        }
+        if (stateReceiverRegistered) {
+            unregisterReceiver(stateReceiver)
+            stateReceiverRegistered = false
+        }
+        super.onStopListening()
     }
 
     override fun onClick() {

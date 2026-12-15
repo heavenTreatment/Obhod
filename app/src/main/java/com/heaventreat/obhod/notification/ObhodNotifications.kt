@@ -7,24 +7,19 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.heaventreat.obhod.R
-import com.heaventreat.obhod.strategy.StrategyProfiles
 import com.heaventreat.obhod.ui.MainActivity
 import com.heaventreat.obhod.vpn.VpnPreferences
 
 object ObhodNotifications {
     private const val LEGACY_TELEGRAM_NOTIFICATION_ID = 41
+    private const val LEGACY_ENGINE_NOTIFICATION_ID = 43
     const val CHANNEL_ID = "obhod_status"
     const val NOTIFICATION_ID = 42
-    const val ENGINE_NOTIFICATION_ID = 43
 
     private object Text {
         const val CHANNEL_NAME = "Обход"
-        const val TITLE = "Обход"
-        const val RUNNING = "Системный обход и MTProxy работают"
-        const val KERNEL_RUNNING = "nZAPRET активен: ядерный обход без VPN"
-        const val STARTING = "Запуск обхода…"
-        const val STOPPING = "Остановка обхода…"
-        const val ENGINE_RUNNING = "Движок ByeByeDPI работает"
+        const val TITLE = "Обход работает"
+        const val SUBTITLE = "Просто фоновое уведомление :D"
     }
 
     fun createChannel(context: Context) {
@@ -36,6 +31,7 @@ object ObhodNotifications {
         )
         manager.createNotificationChannel(channel)
         manager.cancel(LEGACY_TELEGRAM_NOTIFICATION_ID)
+        manager.cancel(LEGACY_ENGINE_NOTIFICATION_ID)
     }
 
     fun markStarting(context: Context) {
@@ -46,15 +42,11 @@ object ObhodNotifications {
         ObhodTileService.requestUpdate(context)
     }
 
-    fun build(context: Context) = buildNotification(context, statusText(context))
-
-    fun buildEngine(context: Context) = buildNotification(context, Text.ENGINE_RUNNING)
-
-    private fun buildNotification(context: Context, content: String) =
+    fun build(context: Context) =
         NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_shield)
             .setContentTitle(Text.TITLE)
-            .setContentText(content)
+            .setContentText(Text.SUBTITLE)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
@@ -77,17 +69,5 @@ object ObhodNotifications {
         if (hasActiveService) manager.notify(NOTIFICATION_ID, build(context))
         else manager.cancel(NOTIFICATION_ID)
         ObhodTileService.requestUpdate(context)
-    }
-
-    private fun statusText(context: Context): String {
-        val vpnPrefs = VpnPreferences.get(context)
-        val running = vpnPrefs.getBoolean(VpnPreferences.RUNNING, false)
-        val profile = vpnPrefs.getString(VpnPreferences.PROFILE, "")
-        return when {
-            running && profile == StrategyProfiles.ROOT_ID -> Text.KERNEL_RUNNING
-            running -> Text.RUNNING
-            vpnPrefs.getBoolean(VpnPreferences.STARTING, false) -> Text.STARTING
-            else -> Text.STOPPING
-        }
     }
 }

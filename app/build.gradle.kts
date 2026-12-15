@@ -33,7 +33,7 @@ android {
         targetSdk = 37
         ndkVersion = "27.2.12479018"
         versionCode = 1
-        versionName = "2.2"
+        versionName = "2.3"
 
         ndk {
             abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a", "x86_64"))
