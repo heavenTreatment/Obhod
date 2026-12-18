@@ -91,7 +91,7 @@ static struct elem_i *cache_get(const union sockaddr_u *dst)
     time_t t = time(0);
     if (dp->cache_ttl && t > val->time + dp->cache_ttl) {
         LOG(LOG_S, "time=%jd, now=%jd, ignore\n", (intmax_t)val->time, (intmax_t)t);
-        mem_delete(params.mempool, (char *)&key, len);
+        mem_delete(params.mempool, (char *)&key, len * 8);
         return 0;
     }
     return val;

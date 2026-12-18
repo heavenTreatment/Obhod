@@ -13,7 +13,6 @@ import android.service.quicksettings.TileService
 import androidx.core.content.ContextCompat
 import com.heaventreat.obhod.strategy.StrategyProfiles
 import com.heaventreat.obhod.ui.QuickSettingsIntent
-import com.heaventreat.obhod.ui.MainActivity
 import com.heaventreat.obhod.vpn.service.ObhodVpnService
 import com.heaventreat.obhod.vpn.VpnPreferences
 
@@ -77,10 +76,13 @@ class ObhodTileService : TileService() {
         val active = prefs.getBoolean(VpnPreferences.RUNNING, false) ||
             prefs.getBoolean(VpnPreferences.STARTING, false)
         if (active) {
-            startService(
-                Intent(this, ObhodVpnService::class.java)
-                    .setAction(ObhodVpnService.ACTION_STOP)
-            )
+            runCatching {
+                ContextCompat.startForegroundService(
+                    this,
+                    Intent(this, ObhodVpnService::class.java)
+                        .setAction(ObhodVpnService.ACTION_STOP)
+                )
+            }.onFailure { updateTileState() }
             return
         }
         val kernelMode = prefs.getString(
@@ -102,9 +104,7 @@ class ObhodTileService : TileService() {
             }
             prefs.edit().putBoolean(VpnPreferences.STARTING, false).apply()
         }
-        val activityIntent = Intent(this, MainActivity::class.java)
-            .setAction(QuickSettingsIntent.ACTION_START_FROM_TILE)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val activityIntent = QuickSettingsIntent.createIntent(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startActivityAndCollapse(
                 PendingIntent.getActivity(

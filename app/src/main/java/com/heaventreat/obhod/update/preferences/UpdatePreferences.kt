@@ -12,6 +12,7 @@ internal object UpdatePreferences {
     private const val DOWNLOAD_TAG = "download_tag"
     private const val INSTALLING = "installing"
     private const val INSTALL_PROMPTED = "install_prompted"
+    private const val INSTALL_COMMITTED = "install_committed"
 
     fun registerLaunch(context: Context): Int {
         val preferences = preferences(context)
@@ -52,6 +53,7 @@ internal object UpdatePreferences {
             .putString(DOWNLOAD_TAG, tag)
             .remove(INSTALLING)
             .remove(INSTALL_PROMPTED)
+            .remove(INSTALL_COMMITTED)
             .apply()
     }
 
@@ -79,12 +81,20 @@ internal object UpdatePreferences {
             .apply()
     }
 
+    fun isInstallCommitted(context: Context): Boolean =
+        preferences(context).getBoolean(INSTALL_COMMITTED, false)
+
+    fun markInstallCommitted(context: Context) {
+        preferences(context).edit().putBoolean(INSTALL_COMMITTED, true).apply()
+    }
+
     fun clearDownload(context: Context) {
         preferences(context).edit()
             .remove(DOWNLOAD_ID)
             .remove(DOWNLOAD_TAG)
             .remove(INSTALLING)
             .remove(INSTALL_PROMPTED)
+            .remove(INSTALL_COMMITTED)
             .apply()
     }
 

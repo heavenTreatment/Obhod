@@ -48,9 +48,11 @@ internal object UpdateInstallFlow {
         val targetId = downloadId?.takeIf { it >= 0L } ?: return
         if (UpdatePreferences.downloadId(context) != targetId) return
         if (UpdatePreferences.isInstallPrompted(context)) return
+        if (UpdatePreferences.isInstallCommitted(context)) return
 
         synchronized(installLock) {
             if (UpdatePreferences.isInstallPrompted(context)) return
+            if (UpdatePreferences.isInstallCommitted(context)) return
             if (!inFlightDownloads.add(targetId)) return
         }
 
@@ -159,6 +161,7 @@ internal object UpdateInstallFlow {
                 )
                 session.commit(statusPendingIntent.intentSender)
             }
+            UpdatePreferences.markInstallCommitted(context)
         } catch (error: Exception) {
             packageInstaller.abandonSession(sessionId)
             throw error
@@ -231,14 +234,7 @@ internal object UpdateInstallFlow {
             }
         }
         val launchIntent = Intent(confirmationIntent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            4202,
-            launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            options.toBundle()
-        )
-        pendingIntent.send(options.toBundle())
+        context.startActivity(launchIntent, options.toBundle())
     }
 
     private fun fail(context: Context, downloadId: Long, tag: String, message: String) {

@@ -242,7 +242,7 @@ internal object DiagnosticReport {
     private fun percentile(values: List<Long>, percent: Int): Long? {
         if (values.isEmpty()) return null
         val sorted = values.sorted()
-        val rank = ((percent / 100.0) * sorted.size).toInt().coerceAtLeast(1)
+        val rank = kotlin.math.ceil((percent / 100.0) * sorted.size).toInt().coerceAtLeast(1)
         return sorted[rank.coerceAtMost(sorted.size) - 1]
     }
 

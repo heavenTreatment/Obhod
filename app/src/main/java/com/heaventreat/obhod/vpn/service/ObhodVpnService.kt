@@ -60,6 +60,9 @@ class ObhodVpnService : VpnService() {
     @Volatile private var configuredNetworkFingerprint = ""
     private var networkChangeGeneration = 0L
     private val vpnExecutor = Executors.newSingleThreadExecutor()
+    private val watchdogExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "Obhod-watchdog").apply { isDaemon = true }
+    }
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
     private val networkIdentity by lazy { VpnNetworkIdentity(this, connectivity) }
     private val networkRefreshHandler by lazy { Handler(Looper.getMainLooper()) }
@@ -103,7 +106,11 @@ class ObhodVpnService : VpnService() {
     }
 
     override fun onStartCommand(intent: android.content.Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        if (intent == null) {
+            if (vpnInterface != null || rootActive || starting) ensureForeground()
+            return START_NOT_STICKY
+        }
+        if (intent.action == ACTION_STOP) {
             stopRequested = true
             starting = false
             vpnExecutor.execute {
@@ -113,9 +120,10 @@ class ObhodVpnService : VpnService() {
             }
             return START_NOT_STICKY
         }
-        if (intent?.action == ACTION_ROOT_RESELECT) {
+        if (intent.action == ACTION_ROOT_RESELECT) {
             if (!rootActive || starting) return START_NOT_STICKY
             starting = true
+            ensureForeground()
             vpnExecutor.execute {
                 try {
                     val result = NzapretManager.reselect(this, currentNetworkKey())
@@ -127,14 +135,15 @@ class ObhodVpnService : VpnService() {
                     starting = false
                 }
             }
-            return START_STICKY
+            return START_NOT_STICKY
         }
-        if (intent?.action == ACTION_BYEBYEDPI_RESELECT) {
+        if (intent.action == ACTION_BYEBYEDPI_RESELECT) {
             if (currentProfile() != StrategyProfiles.BYEBYEDPI_ID || vpnInterface == null) {
                 return START_NOT_STICKY
             }
             starting = true
             ObhodNotifications.markStarting(this)
+            ensureForeground()
             vpnExecutor.execute {
                 try {
                     val networkKey = currentNetworkKey()
@@ -171,13 +180,14 @@ class ObhodVpnService : VpnService() {
                     starting = false
                 }
             }
-            return START_STICKY
+            return START_NOT_STICKY
         }
         if (vpnInterface != null || starting || rootActive) {
-            return START_STICKY
+            ensureForeground()
+            return START_NOT_STICKY
         }
 
-        val requestedProfile = intent?.getStringExtra(EXTRA_PROFILE)
+        val requestedProfile = intent.getStringExtra(EXTRA_PROFILE)
             ?: VpnPreferences.get(this)
                 .getString(VpnPreferences.SELECTED_PROFILE, StrategyProfiles.DEFAULT_ID)
             ?: StrategyProfiles.DEFAULT_ID
@@ -189,14 +199,7 @@ class ObhodVpnService : VpnService() {
         }
         stopRequested = false
         ObhodNotifications.markStarting(this)
-        val notification = ObhodNotifications.build(this)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                ObhodNotifications.NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else startForeground(ObhodNotifications.NOTIFICATION_ID, notification)
+        ensureForeground()
         starting = true
         vpnExecutor.execute {
             try {
@@ -218,7 +221,22 @@ class ObhodVpnService : VpnService() {
                 starting = false
             }
         }
-        return START_STICKY
+        return START_NOT_STICKY
+    }
+
+    private fun ensureForeground() {
+        val notification = ObhodNotifications.build(this)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    ObhodNotifications.NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(ObhodNotifications.NOTIFICATION_ID, notification)
+            }
+        }.onFailure { AppLog.w(TAG, "Не удалось обновить foreground-уведомление", it) }
     }
 
     private fun startRoot(profileId: String) {
@@ -302,14 +320,19 @@ class ObhodVpnService : VpnService() {
                 .addAddress("198.18.0.1", 15)
                 .addRoute("0.0.0.0", 0)
                 .addDisallowedApplication(packageName)
-                .allowFamily(OsConstants.AF_INET6)
+            if (network != null) vpnBuilder.setUnderlyingNetworks(arrayOf(network))
             resolverAddresses.forEach { vpnBuilder.addDnsServer(it) }
             if (ipv6Available) {
                 vpnBuilder
+                    .allowFamily(OsConstants.AF_INET6)
                     .addAddress("fc00::1", 64)
                     .addRoute("::", 0)
             }
-            AppLog.i(TAG, "IPv6 ${if (ipv6Available) "через стратегии" else "в обход VPN"}, TUN MTU $mtu")
+            AppLog.i(
+                TAG,
+                "IPv6 ${if (ipv6Available) "через VPN" else "в обход VPN"}, " +
+                    "underlying network ${if (network != null) "привязана" else "не определена"}, TUN MTU $mtu"
+            )
             val engineIntent = Intent(this, ByeDpiEngineService::class.java)
                 .setAction(ByeDpiEngineService.ACTION_START)
                 .putExtra(ByeDpiEngineService.EXTRA_ARGS, engineArgs)
@@ -468,8 +491,9 @@ misc:
     private fun scheduleWatchdogCheck() {
         if (!watchdogActive) return
         try {
-            vpnExecutor.execute {
+            watchdogExecutor.execute {
                 try {
+                    if (stopRequested) return@execute
                     checkEngineHealth()
                 } catch (error: Throwable) {
                     AppLog.e(TAG, "Не удалось проверить состояние движка", error)
@@ -593,7 +617,7 @@ misc:
 
     private fun currentProfile(): String =
         StrategyProfiles.normalize(
-            VpnPreferences.get(this).getString(VpnPreferences.PROFILE, "") ?: ""
+            VpnPreferences.get(this).getString(VpnPreferences.SELECTED_PROFILE, "") ?: ""
         )
 
     private fun currentNetworkKey(network: Network? = underlyingNetwork()): String =
@@ -624,7 +648,8 @@ misc:
                 if (networkRefreshQueued) return@execute
                 networkRefreshQueued = true
                 try {
-                    while (true) {
+                    repeat(3) {
+                        if (stopRequested) return@execute
                         val generation = synchronized(this) { networkChangeGeneration }
                         refreshUnderlyingNetwork()
                         synchronized(this) {
@@ -634,6 +659,7 @@ misc:
                             }
                         }
                     }
+                    synchronized(this) { networkRefreshQueued = false }
                 } catch (error: Throwable) {
                     AppLog.e(TAG, "Не удалось обновить сеть", error)
                     shutdown()
@@ -729,6 +755,7 @@ misc:
         runCatching { unregisterReceiver(byeDpiLogReceiver) }
         shutdown()
         vpnExecutor.shutdownNow()
+        watchdogExecutor.shutdownNow()
         super.onDestroy()
     }
 

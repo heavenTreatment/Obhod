@@ -169,7 +169,6 @@ internal object AutoStrategyProbe {
                     actualBytes >= minOf(contentLength, requiredBytes, maxBytes)
                 else -> actualBytes >= requiredBytes || (eofReached && actualBytes > 0L)
             }
-            statusCode == 401 || statusCode == 403 || statusCode == 429 -> true
             else -> false
         }
     }
@@ -487,9 +486,7 @@ internal object AutoStrategyProbe {
                 }
             }
 
-            if (isRedirectStatus(statusCode) || statusCode == 204 || statusCode == 205 ||
-                statusCode == 401 || statusCode == 403 || statusCode == 429
-            ) {
+            if (isRedirectStatus(statusCode) || statusCode == 204 || statusCode == 205) {
                 return HttpProbeResponse(statusCode, contentLength, location, 0L, true)
             }
             if (statusCode !in 200..299) {

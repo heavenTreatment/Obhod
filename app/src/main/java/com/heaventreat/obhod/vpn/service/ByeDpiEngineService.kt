@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import android.os.Process
 import com.heaventreat.obhod.logging.AppLog
 import com.heaventreat.obhod.notification.ObhodNotifications
 import com.heaventreat.obhod.proxy.ByeDpiEngine
@@ -115,7 +114,7 @@ class ByeDpiEngineService : Service() {
                 clearForeground()
                 stopSelf()
             }
-        }, "ByeDPI-proxy")
+        }, "ByeDPI-proxy").apply { isDaemon = true }
         synchronized(workerLock) {
             if (destroyed) {
                 ByeDpiEngine.setLogSink(null)
@@ -147,8 +146,17 @@ class ByeDpiEngineService : Service() {
             Thread.currentThread().interrupt()
         }
         if (runningWorker.isAlive) {
-            Process.killProcess(Process.myPid())
-            return
+            AppLog.w(TAG, "ByeByeDPI не остановился за $STOP_JOIN_TIMEOUT_MS мс, повторяю сигнал")
+            runCatching { ByeDpiEngine.stopProxy() }
+                .onFailure { AppLog.w(TAG, "Повторный сигнал остановки не отправлен", it) }
+            try {
+                runningWorker.join(STOP_JOIN_TIMEOUT_MS * 2)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+        if (runningWorker.isAlive) {
+            AppLog.e(TAG, "ByeByeDPI не завершился после повторного сигнала")
         }
         synchronized(workerLock) { worker = null }
         stopSelfResult(startId)
@@ -156,15 +164,15 @@ class ByeDpiEngineService : Service() {
 
     private fun enterForeground() {
         ObhodNotifications.createChannel(this)
-        val notification = ObhodNotifications.build(this)
+        val notification = ObhodNotifications.buildEngine(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
-                ObhodNotifications.NOTIFICATION_ID,
+                ObhodNotifications.ENGINE_NOTIFICATION_ID,
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
             )
         } else {
-            startForeground(ObhodNotifications.NOTIFICATION_ID, notification)
+            startForeground(ObhodNotifications.ENGINE_NOTIFICATION_ID, notification)
         }
     }
 

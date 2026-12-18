@@ -1,12 +1,14 @@
 package com.heaventreat.obhod.root
 
 import android.content.Context
+import android.os.Build
 import com.heaventreat.obhod.logging.AppLog
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.zip.ZipFile
 import org.json.JSONObject
 
@@ -21,7 +23,14 @@ object NzapretManager {
     private const val LEGACY_MODULE_DIR = "/data/adb/modules/$LEGACY_MODULE_ID"
     private const val MAX_DOWNLOAD_BYTES = 120L * 1024 * 1024
     private const val STATUS_TTL_MS = 5_000L
+    private const val MAX_REDIRECTS = 5
     private var statusCache: Pair<Long, String>? = null
+    private val ALLOWED_HOSTS = setOf(
+        "api.github.com",
+        "github.com",
+        "objects.githubusercontent.com",
+        "raw.githubusercontent.com"
+    )
 
     data class Outcome(
         val ok: Boolean,
@@ -33,7 +42,14 @@ object NzapretManager {
         val tag: String,
         val url: String,
         val size: Long,
-        val sha256: String?
+        val sha256: String
+    )
+
+    private data class AssetCandidate(
+        val name: String,
+        val url: String,
+        val size: Long,
+        val sha256: String
     )
 
     fun activate(context: Context, networkKey: String = "default"): Outcome {
@@ -172,13 +188,74 @@ object NzapretManager {
         }
     }
 
+    private fun allowedHost(host: String): Boolean {
+        val lower = host.lowercase(Locale.ROOT)
+        return lower in ALLOWED_HOSTS || lower.endsWith(".githubusercontent.com")
+    }
+
+    private fun openValidated(
+        url: String,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        json: Boolean = false
+    ): HttpURLConnection {
+        val initial = URL(url)
+        require(initial.protocol == "https" && allowedHost(initial.host)) {
+            "неразрешённый адрес загрузки"
+        }
+        var current = url
+        var redirects = 0
+        while (true) {
+            val connection = URL(current).openConnection() as HttpURLConnection
+            connection.connectTimeout = connectTimeoutMs
+            connection.readTimeout = readTimeoutMs
+            connection.instanceFollowRedirects = false
+            connection.setRequestProperty("User-Agent", "Obhod-Android")
+            if (json) connection.setRequestProperty("Accept", "application/vnd.github+json")
+            val code = connection.responseCode
+            if (code in 300..399) {
+                val location = connection.getHeaderField("Location")
+                connection.disconnect()
+                require(location != null && redirects < MAX_REDIRECTS) {
+                    "слишком много перенаправлений при загрузке"
+                }
+                redirects++
+                val next = URL(location)
+                require(next.protocol == "https" && allowedHost(next.host)) {
+                    "перенаправление на неразрешённый хост"
+                }
+                current = next.toString()
+                continue
+            }
+            return connection
+        }
+    }
+
+    private fun isValidAssetUrl(value: String): Boolean {
+        val url = runCatching { URL(value) }.getOrNull() ?: return false
+        return url.protocol == "https" &&
+            url.host == "github.com" &&
+            url.path.startsWith("/nikitos4683/nzapret/releases/download/")
+    }
+
+    private fun selectByAbi(names: List<String>): String? {
+        Build.SUPPORTED_ABIS.forEach { abi ->
+            val tokens = when (abi) {
+                "arm64-v8a" -> listOf("arm64", "aarch64")
+                "armeabi-v7a" -> listOf("armv7", "armeabi", "arm32")
+                "x86_64" -> listOf("x86_64", "x64")
+                else -> emptyList()
+            }
+            names.firstOrNull { name ->
+                val lower = name.lowercase(Locale.ROOT)
+                tokens.any(lower::contains)
+            }?.let { return it }
+        }
+        return names.firstOrNull()
+    }
+
     private fun latestReleaseAsset(): ReleaseAsset {
-        val connection = URL(RELEASE_API).openConnection() as HttpURLConnection
-        connection.connectTimeout = 15_000
-        connection.readTimeout = 20_000
-        connection.instanceFollowRedirects = false
-        connection.setRequestProperty("Accept", "application/vnd.github+json")
-        connection.setRequestProperty("User-Agent", "Obhod-Android")
+        val connection = openValidated(RELEASE_API, 15_000, 20_000, json = true)
         try {
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
                 error("GitHub API вернул HTTP " + connection.responseCode)
@@ -192,31 +269,37 @@ object NzapretManager {
                 "неверная версия релиза"
             }
             val assets = release.optJSONArray("assets") ?: error("в релизе нет ZIP-архива")
-            val candidates = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
+            val candidates = (0 until assets.length())
+                .mapNotNull(assets::optJSONObject)
                 .filter { it.optString("name").matches(Regex("(?i)nzapret-v[^/]+\\.zip")) }
-            val asset = candidates.firstOrNull() ?: error("в релизе не найден ZIP nZAPRET")
-            val size = asset.optLong("size", -1L)
-            require(size in 1L..MAX_DOWNLOAD_BYTES) { "неподдерживаемый размер ZIP: " + size + " байт" }
-            val url = URL(asset.optString("browser_download_url"))
-            require(
-                url.protocol == "https" &&
-                    url.host == "github.com" &&
-                    url.path.startsWith("/nikitos4683/nzapret/releases/download/")
-            ) { "ссылка ZIP ведёт не на релизы официального репозитория" }
-            val digest = asset.optString("digest").takeIf { it.startsWith("sha256:") }
-                ?.removePrefix("sha256:")
-            return ReleaseAsset(tag, url.toString(), size, digest)
+                .mapNotNull { asset ->
+                    val name = asset.optString("name")
+                    val size = asset.optLong("size", -1L)
+                    val url = asset.optString("browser_download_url")
+                    val digest = asset.optString("digest")
+                        .takeIf { it.startsWith("sha256:") }
+                        ?.removePrefix("sha256:")
+                        ?.takeIf { it.matches(Regex("(?i)[0-9a-f]{64}")) }
+                    if (size in 1L..MAX_DOWNLOAD_BYTES && digest != null && isValidAssetUrl(url)) {
+                        AssetCandidate(name, url, size, digest)
+                    } else {
+                        null
+                    }
+                }
+            require(candidates.isNotEmpty()) {
+                "в релизе нет ZIP с корректным SHA-256 и ссылкой на официальный релиз"
+            }
+            val name = selectByAbi(candidates.map(AssetCandidate::name))
+                ?: error("в релизе нет ZIP для архитектуры устройства")
+            val selected = candidates.first { it.name == name }
+            return ReleaseAsset(tag, selected.url, selected.size, selected.sha256)
         } finally {
             connection.disconnect()
         }
     }
 
     private fun downloadAsset(asset: ReleaseAsset, destination: File) {
-        val connection = URL(asset.url).openConnection() as HttpURLConnection
-        connection.connectTimeout = 20_000
-        connection.readTimeout = 45_000
-        connection.instanceFollowRedirects = true
-        connection.setRequestProperty("User-Agent", "Obhod-Android")
+        val connection = openValidated(asset.url, 20_000, 45_000)
         try {
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
                 error("сервер ZIP ответил HTTP " + connection.responseCode)
@@ -239,17 +322,20 @@ object NzapretManager {
                 }
             }
             require(total == asset.size) { "размер ZIP не совпал с релизом" }
-            if (asset.sha256 != null) {
-                val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                require(actual.equals(asset.sha256, ignoreCase = true)) {
-                    "SHA-256 ZIP не совпал с метаданными релиза"
-                }
-            } else {
-                AppLog.w(TAG, "GitHub API не вернул SHA-256 для ZIP; проверены размер и структура модуля")
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            require(actual.equals(asset.sha256, ignoreCase = true)) {
+                "SHA-256 ZIP не совпал с метаданными релиза"
             }
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun elfMachine(abi: String): Int? = when (abi) {
+        "arm64-v8a" -> 183
+        "armeabi-v7a" -> 40
+        "x86_64" -> 62
+        else -> null
     }
 
     private fun validateModuleArchive(zip: File) {
@@ -261,11 +347,31 @@ object NzapretManager {
             require(moduleId == MODULE_ID) {
                 "ZIP содержит модуль '" + moduleId + "', ожидался '" + MODULE_ID + "'"
             }
-            require(archive.getEntry("system/bin/nzapret") != null) {
-                "в ZIP отсутствует CLI system/bin/nzapret"
-            }
+            val cli = archive.getEntry("system/bin/nzapret")
+                ?: error("в ZIP отсутствует CLI system/bin/nzapret")
             require(archive.getEntry("service.sh") != null) {
                 "в ZIP отсутствует служба автозапуска nZAPRET"
+            }
+            val header = ByteArray(20)
+            archive.getInputStream(cli).use { input ->
+                var read = 0
+                while (read < header.size) {
+                    val count = input.read(header, read, header.size - read)
+                    if (count < 0) break
+                    read += count
+                }
+                require(read == header.size) { "CLI бинарник слишком короткий" }
+            }
+            require(
+                header[0] == 0x7f.toByte() &&
+                    header[1] == 'E'.code.toByte() &&
+                    header[2] == 'L'.code.toByte() &&
+                    header[3] == 'F'.code.toByte()
+            ) { "CLI не является ELF-бинарником" }
+            val machine = (header[18].toInt() and 0xff) or ((header[19].toInt() and 0xff) shl 8)
+            val supported = Build.SUPPORTED_ABIS.mapNotNull(::elfMachine).toSet()
+            require(supported.isNotEmpty() && machine in supported) {
+                "CLI собран для неподдерживаемой архитектуры"
             }
         }
     }
@@ -307,8 +413,11 @@ object NzapretManager {
             .firstOrNull { it.startsWith("/") && !it.contains(' ') }
     }
 
+    private fun statusRoot(command: String, timeoutMs: Long = 2_000): RootShell.Result =
+        RootShell.run(command, timeoutMs = timeoutMs, killOnTimeout = false)
+
     private fun moduleInstalled(): Boolean =
-        root("[ -x '$CLI' ] && [ -f '$MODULE_DIR/module.prop' ]").ok
+        statusRoot("[ -x '$CLI' ] && [ -f '$MODULE_DIR/module.prop' ]").ok
 
     private fun moduleFilesExist(): Boolean =
         root(
@@ -317,7 +426,7 @@ object NzapretManager {
         ).ok
 
     private fun moduleNeedsReboot(): Boolean =
-        root(
+        statusRoot(
             "[ -e '$MODULE_DIR/update' ] || " +
                 "[ -f '$MODULE_UPDATE_DIR/module.prop' ]"
         ).ok
@@ -326,9 +435,9 @@ object NzapretManager {
         root("[ -e '$MODULE_DIR/disable' ]").ok
 
     private fun statusOutput(): String {
-        val result = root("'$CLI' status --json", timeoutMs = 15_000)
+        val result = statusRoot("'$CLI' status --json")
         if (result.ok && result.output.isNotBlank()) return "nZAPRET: " + result.output.trim().take(800)
-        val fallback = root("'$CLI' status", timeoutMs = 15_000)
+        val fallback = statusRoot("'$CLI' status")
         return fallback.output.trim().take(800)
     }
 

@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.VpnService
 import android.os.Build
+import com.heaventreat.obhod.logging.AppLog
 import java.io.EOFException
 import java.io.IOException
 import java.net.Inet4Address
@@ -24,6 +25,8 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.SNIHostName
 
 internal object NetworkCalibrator {
+    private const val TAG = "Calibrator"
+
     enum class Signal(val storageValue: String) {
         TLS_INTERFERENCE("tls_interference"),
         TLS_REACHABLE("tls_reachable"),
@@ -283,7 +286,11 @@ internal object NetworkCalibrator {
             }
             return ProbeResult.TLS_OK
         } catch (error: Exception) {
-            return if (connected && isTransportInterruption(error)) {
+            val interruption = isTransportInterruption(error)
+            if (!interruption) {
+                AppLog.w(TAG, "Неизвестный тип ошибки проверки TLS: ${error.javaClass.simpleName}")
+            }
+            return if (connected && interruption) {
                 ProbeResult.TLS_INTERRUPTED
             } else {
                 ProbeResult.UNKNOWN
@@ -296,18 +303,10 @@ internal object NetworkCalibrator {
     private fun isTransportInterruption(error: Throwable): Boolean {
         var cause: Throwable? = error
         while (cause != null) {
-            if (cause is SocketTimeoutException || cause is EOFException) return true
-            if (cause is SocketException) {
-                val message = cause.message.orEmpty().lowercase()
-                if (listOf("reset", "broken pipe", "abort", "unexpected end").any(message::contains)) {
-                    return true
-                }
-            }
-            if (cause is SSLException) {
-                val message = cause.message.orEmpty().lowercase()
-                if (listOf("connection reset", "broken pipe", "unexpected eof").any(message::contains)) {
-                    return true
-                }
+            if (cause is SocketTimeoutException || cause is EOFException ||
+                cause is SocketException || cause is SSLException
+            ) {
+                return true
             }
             cause = cause.cause
         }

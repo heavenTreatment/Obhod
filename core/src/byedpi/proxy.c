@@ -311,6 +311,10 @@ static int s5_get_addr(const char *buffer,
                 addr->in6.sin6_family = AF_INET6;
                 addr->in6.sin6_addr = r->dst.i6.ip;
             }
+            break;
+
+        default:
+            return -S_ER_ATP;
     }
     memcpy(&addr->in.sin_port, &buffer[o - 2], sizeof(uint16_t));
     return o;
@@ -1079,10 +1083,12 @@ int run(const union sockaddr_u *srv)
     if (signal(SIGPIPE, SIG_IGN) == SIG_ERR)
         uniperror("signal SIGPIPE!");
     #endif
+    #ifndef ANDROID_APP
     signal(SIGINT, on_cancel);
     signal(SIGTERM, on_cancel);
     #ifdef SIGHUP
     signal(SIGHUP, on_hup);
+    #endif
     #endif
 
     int fd = listen_socket(srv);

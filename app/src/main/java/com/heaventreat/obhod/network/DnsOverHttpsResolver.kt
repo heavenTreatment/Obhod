@@ -30,7 +30,7 @@ internal object DnsOverHttpsResolver {
         val key: String get() = "${provider.host}@$ip"
     }
     private data class CachedAnswer(val bytes: ByteArray, val expiresAtNanos: Long)
-    private data class ConnectionKey(val networkHandle: Long, val host: String)
+    private data class ConnectionKey(val networkHandle: Long, val host: String, val sendSni: Boolean)
     private data class DnsHttpsConnection(
         val host: String,
         val socket: SSLSocket,
@@ -189,10 +189,15 @@ internal object DnsOverHttpsResolver {
                 val now = System.nanoTime()
                 if (now >= deadlineNanos) break
                 val waitNanos = minOf(hedgeAt - now, deadlineNanos - now)
-                val finished = if (waitNanos > 0) {
-                    completion.poll(waitNanos, TimeUnit.NANOSECONDS)
-                } else {
-                    completion.poll()
+                val finished = try {
+                    if (waitNanos > 0) {
+                        completion.poll(waitNanos, TimeUnit.NANOSECONDS)
+                    } else {
+                        completion.poll()
+                    }
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return null
                 }
                 if (finished == null) {
                     if (launchNext()) {
@@ -407,7 +412,7 @@ internal object DnsOverHttpsResolver {
         sendSni: Boolean
     ): DohAnswer? {
         val networkHandle = network?.networkHandle ?: 0L
-        val key = ConnectionKey(networkHandle, host)
+        val key = ConnectionKey(networkHandle, host, sendSni)
         val connections = checkNotNull(threadConnections.get())
         val now = System.nanoTime()
         val staleKeys = connections.filter { (connectionKey, connection) ->
@@ -678,11 +683,39 @@ internal object DnsOverHttpsResolver {
             (message[2].toInt() and 0x80) == 0 &&
             readU16(message, 4) in 1..16
 
-    private fun isDnsResponse(response: ByteArray, query: ByteArray): Boolean =
-        response.size in 12..MAX_DNS_MESSAGE_SIZE &&
-            response[0] == query[0] && response[1] == query[1] &&
-            (response[2].toInt() and 0x80) != 0 &&
-            (response[3].toInt() and 0x0f) in setOf(0, 3)
+    private fun questionSection(message: ByteArray): ByteArray? {
+        if (message.size < 17) return null
+        var position = 12
+        var labels = 0
+        while (true) {
+            if (position >= message.size) return null
+            val length = message[position].toInt() and 0xff
+            if (length == 0) {
+                position++
+                break
+            }
+            if ((length and 0xc0) != 0 || position + 1 + length > message.size) return null
+            position += 1 + length
+            if (++labels > 128) return null
+        }
+        if (position + 4 > message.size) return null
+        return message.copyOfRange(12, position + 4)
+    }
+
+    private fun isDnsResponse(response: ByteArray, query: ByteArray): Boolean {
+        if (response.size !in 12..MAX_DNS_MESSAGE_SIZE) return false
+        if (response[0] != query[0] || response[1] != query[1]) return false
+        if ((response[2].toInt() and 0x80) == 0) return false
+        if ((response[3].toInt() and 0xf0) != 0) return false
+        if ((readU16(response, 3) and 0x000f) != 0) return false
+        if (readU16(response, 4) != readU16(query, 4)) return false
+        val question = questionSection(query) ?: return false
+        if (response.size < 12 + question.size) return false
+        for (index in question.indices) {
+            if (response[12 + index] != question[index]) return false
+        }
+        return true
+    }
 
     private fun cacheKey(query: ByteArray): String =
         query.copyOf().also {

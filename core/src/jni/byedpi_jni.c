@@ -2,11 +2,13 @@
 #include <jni.h>
 #include <pthread.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 
 extern int main(int argc, char **argv);
@@ -17,31 +19,9 @@ static pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
 static JavaVM *java_vm;
 static jobject log_sink;
 static jmethodID log_method;
-static volatile int stop_requested;
+static atomic_int stop_requested;
 static unsigned int start_generation;
 static int proxy_running;
-
-static void *stop_watcher(void *arg) {
-    const unsigned int generation = (unsigned int) (uintptr_t) arg;
-    for (int attempt = 0; attempt < 400; ++attempt) {
-        pthread_mutex_lock(&proxy_mutex);
-        if (generation != start_generation) {
-            pthread_mutex_unlock(&proxy_mutex);
-            return NULL;
-        }
-        int fd = __atomic_load_n(&server_fd, __ATOMIC_ACQUIRE);
-        if (fd >= 0 && __atomic_compare_exchange_n(&server_fd, &fd, -1, 0,
-                                                    __ATOMIC_ACQ_REL,
-                                                    __ATOMIC_ACQUIRE)) {
-            shutdown(fd, SHUT_RDWR);
-            pthread_mutex_unlock(&proxy_mutex);
-            return NULL;
-        }
-        pthread_mutex_unlock(&proxy_mutex);
-        usleep(5000);
-    }
-    return NULL;
-}
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     (void) reserved;
@@ -49,7 +29,63 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     return JNI_VERSION_1_6;
 }
 
-static void forward_log(int priority, const char *tag, const char *message) {
+JNIEXPORT void JNICALL JNI_OnUnload(JavaVM *vm, void *reserved) {
+    (void) vm;
+    (void) reserved;
+    java_vm = NULL;
+}
+
+static jstring bytesToJstring(JNIEnv *env, const char *bytes, int length) {
+    jchar *chars = malloc(((size_t) length + 1) * sizeof(jchar));
+    if (chars == NULL) return NULL;
+    int out = 0;
+    for (int i = 0; i < length;) {
+        const unsigned char c = (unsigned char) bytes[i];
+        uint32_t code;
+        int step;
+        if (c < 0x80) {
+            code = c;
+            step = 1;
+        } else if ((c & 0xE0) == 0xC0 && i + 1 < length &&
+                   ((unsigned char) bytes[i + 1] & 0xC0) == 0x80) {
+            code = ((uint32_t)(c & 0x1F) << 6) |
+                   ((uint32_t)((unsigned char) bytes[i + 1] & 0x3F));
+            step = 2;
+        } else if ((c & 0xF0) == 0xE0 && i + 2 < length &&
+                   ((unsigned char) bytes[i + 1] & 0xC0) == 0x80 &&
+                   ((unsigned char) bytes[i + 2] & 0xC0) == 0x80) {
+            code = ((uint32_t)(c & 0x0F) << 12) |
+                   ((uint32_t)((unsigned char) bytes[i + 1] & 0x3F) << 6) |
+                   ((uint32_t)((unsigned char) bytes[i + 2] & 0x3F));
+            step = 3;
+        } else if ((c & 0xF8) == 0xF0 && i + 3 < length &&
+                   ((unsigned char) bytes[i + 1] & 0xC0) == 0x80 &&
+                   ((unsigned char) bytes[i + 2] & 0xC0) == 0x80 &&
+                   ((unsigned char) bytes[i + 3] & 0xC0) == 0x80) {
+            code = ((uint32_t)(c & 0x07) << 18) |
+                   ((uint32_t)((unsigned char) bytes[i + 1] & 0x3F) << 12) |
+                   ((uint32_t)((unsigned char) bytes[i + 2] & 0x3F) << 6) |
+                   ((uint32_t)((unsigned char) bytes[i + 3] & 0x3F));
+            step = 4;
+        } else {
+            code = 0xFFFD;
+            step = 1;
+        }
+        if (code > 0xFFFF) {
+            code -= 0x10000;
+            chars[out++] = (jchar)(0xD800 + (code >> 10));
+            chars[out++] = (jchar)(0xDC00 + (code & 0x3FF));
+        } else {
+            chars[out++] = (jchar) code;
+        }
+        i += step;
+    }
+    jstring result = (*env)->NewString(env, chars, out);
+    free(chars);
+    return result;
+}
+
+static void forward_log(int priority, const char *tag, const char *message, int length) {
     if (java_vm == NULL) return;
     JNIEnv *env = NULL;
     int attached = 0;
@@ -68,7 +104,7 @@ static void forward_log(int priority, const char *tag, const char *message) {
     pthread_mutex_unlock(&log_mutex);
     if (sink != NULL) {
         jstring java_tag = (*env)->NewStringUTF(env, tag != NULL ? tag : "proxy");
-        jstring java_message = (*env)->NewStringUTF(env, message);
+        jstring java_message = bytesToJstring(env, message, length);
         if (java_tag != NULL && java_message != NULL) {
             (*env)->CallVoidMethod(env, sink, method, (jint) priority, java_tag, java_message);
         }
@@ -81,7 +117,6 @@ static void forward_log(int priority, const char *tag, const char *message) {
 }
 
 int __wrap___android_log_print(int priority, const char *tag, const char *format, ...) {
-    if (priority < ANDROID_LOG_WARN) return 0;
     char message[2048];
     va_list args;
     va_start(args, format);
@@ -91,9 +126,9 @@ int __wrap___android_log_print(int priority, const char *tag, const char *format
     va_end(args);
     __android_log_vprint(priority, tag, format, log_args);
     va_end(log_args);
-    if (length >= 0 && tag != NULL && strcmp(tag, "proxy") == 0) {
-        message[sizeof(message) - 1] = '\0';
-        forward_log(priority, tag, message);
+    if (length > 0 && tag != NULL && strcmp(tag, "proxy") == 0) {
+        forward_log(priority, tag, message,
+                    length < (int) sizeof(message) ? length : (int) sizeof(message) - 1);
     }
     return length;
 }
@@ -102,27 +137,35 @@ JNIEXPORT void JNICALL
 Java_com_heaventreat_obhod_proxy_ByeDpiEngine_setLogSink(
     JNIEnv *env, jclass clazz, jobject sink) {
     (void) clazz;
-    pthread_mutex_lock(&log_mutex);
-    if (log_sink != NULL) (*env)->DeleteGlobalRef(env, log_sink);
-    log_sink = sink != NULL ? (*env)->NewGlobalRef(env, sink) : NULL;
-    if (log_sink != NULL) {
-        jclass sink_class = (*env)->GetObjectClass(env, sink);
-        if (sink_class != NULL) {
-            log_method = (*env)->GetMethodID(
-                env, sink_class, "onLog", "(ILjava/lang/String;Ljava/lang/String;)V");
-            if ((*env)->ExceptionCheck(env)) {
-                (*env)->ExceptionClear(env);
-                log_method = NULL;
-            }
-            (*env)->DeleteLocalRef(env, sink_class);
-        } else {
+    jclass sink_class = NULL;
+    jmethodID method = NULL;
+    if (sink != NULL) {
+        sink_class = (*env)->FindClass(env, "com/heaventreat/obhod/proxy/ByeDpiEngine$LogSink");
+        if (sink_class == NULL) {
             (*env)->ExceptionClear(env);
-            log_method = NULL;
+            return;
         }
-    } else {
-        log_method = NULL;
+        if (!(*env)->IsInstanceOf(env, sink, sink_class)) {
+            (*env)->DeleteLocalRef(env, sink_class);
+            return;
+        }
+        method = (*env)->GetMethodID(
+            env, sink_class, "onLog", "(ILjava/lang/String;Ljava/lang/String;)V");
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionClear(env);
+            method = NULL;
+        }
+        (*env)->DeleteLocalRef(env, sink_class);
+        if (method == NULL) return;
     }
+    jobject new_sink = sink != NULL ? (*env)->NewGlobalRef(env, sink) : NULL;
+    if (sink != NULL && new_sink == NULL) return;
+    pthread_mutex_lock(&log_mutex);
+    jobject old_sink = log_sink;
+    log_sink = new_sink;
+    log_method = method;
     pthread_mutex_unlock(&log_mutex);
+    if (old_sink != NULL) (*env)->DeleteGlobalRef(env, old_sink);
 }
 
 JNIEXPORT jint JNICALL
@@ -132,6 +175,7 @@ Java_com_heaventreat_obhod_proxy_ByeDpiEngine_startProxy(
     if (java_args == NULL) return -1;
 
     const jsize argc = (*env)->GetArrayLength(env, java_args);
+    if (argc < 0 || argc > 65535) return -1;
     char **argv = calloc((size_t) argc + 1, sizeof(char *));
     if (argv == NULL) return -1;
 
@@ -140,6 +184,7 @@ Java_com_heaventreat_obhod_proxy_ByeDpiEngine_startProxy(
         if (value == NULL) goto cleanup;
         const char *utf = (*env)->GetStringUTFChars(env, value, NULL);
         if (utf == NULL) {
+            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
             (*env)->DeleteLocalRef(env, value);
             goto cleanup;
         }
@@ -150,12 +195,8 @@ Java_com_heaventreat_obhod_proxy_ByeDpiEngine_startProxy(
     }
 
     pthread_mutex_lock(&proxy_mutex);
-    if (proxy_running) {
-        pthread_mutex_unlock(&proxy_mutex);
-        goto cleanup;
-    }
-    if (stop_requested) {
-        stop_requested = 0;
+    if (proxy_running || atomic_load(&stop_requested)) {
+        atomic_store(&stop_requested, 0);
         pthread_mutex_unlock(&proxy_mutex);
         goto cleanup;
     }
@@ -171,7 +212,7 @@ Java_com_heaventreat_obhod_proxy_ByeDpiEngine_startProxy(
     pthread_mutex_lock(&proxy_mutex);
     proxy_running = 0;
     __atomic_store_n(&server_fd, -1, __ATOMIC_RELEASE);
-    stop_requested = 0;
+    atomic_store(&stop_requested, 0);
     ++start_generation;
     pthread_mutex_unlock(&proxy_mutex);
     return result;
@@ -186,26 +227,23 @@ JNIEXPORT void JNICALL
 Java_com_heaventreat_obhod_proxy_ByeDpiEngine_stopProxy(JNIEnv *env, jclass clazz) {
     (void) env;
     (void) clazz;
-    pthread_mutex_lock(&proxy_mutex);
-    if (!proxy_running) {
-        pthread_mutex_unlock(&proxy_mutex);
-        return;
-    }
-    stop_requested = 1;
-    int fd = __atomic_load_n(&server_fd, __ATOMIC_ACQUIRE);
-    if (fd >= 0 && __atomic_compare_exchange_n(&server_fd, &fd, -1, 0,
-                                                __ATOMIC_ACQ_REL,
-                                                __ATOMIC_ACQUIRE)) {
-        pthread_mutex_unlock(&proxy_mutex);
-        shutdown(fd, SHUT_RDWR);
-        return;
-    }
-    const unsigned int generation = start_generation;
-    pthread_mutex_unlock(&proxy_mutex);
-
-    pthread_t watcher;
-    if (pthread_create(&watcher, NULL, stop_watcher,
-                       (void *) (uintptr_t) generation) == 0) {
-        pthread_detach(watcher);
+    struct timespec pause = {0, 5 * 1000 * 1000};
+    for (int attempt = 0; attempt < 2000; ++attempt) {
+        pthread_mutex_lock(&proxy_mutex);
+        if (!proxy_running) {
+            pthread_mutex_unlock(&proxy_mutex);
+            return;
+        }
+        atomic_store(&stop_requested, 1);
+        int fd = __atomic_load_n(&server_fd, __ATOMIC_ACQUIRE);
+        if (fd >= 0 && __atomic_compare_exchange_n(&server_fd, &fd, -1, 0,
+                                                   __ATOMIC_ACQ_REL,
+                                                   __ATOMIC_ACQUIRE)) {
+            pthread_mutex_unlock(&proxy_mutex);
+            shutdown(fd, SHUT_RDWR);
+        } else {
+            pthread_mutex_unlock(&proxy_mutex);
+        }
+        nanosleep(&pause, NULL);
     }
 }

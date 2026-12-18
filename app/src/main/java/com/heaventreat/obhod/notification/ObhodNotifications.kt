@@ -12,9 +12,10 @@ import com.heaventreat.obhod.vpn.VpnPreferences
 
 object ObhodNotifications {
     private const val LEGACY_TELEGRAM_NOTIFICATION_ID = 41
-    private const val LEGACY_ENGINE_NOTIFICATION_ID = 43
     const val CHANNEL_ID = "obhod_status"
+    const val ENGINE_CHANNEL_ID = "obhod_engine"
     const val NOTIFICATION_ID = 42
+    const val ENGINE_NOTIFICATION_ID = 43
 
     private object Text {
         const val CHANNEL_NAME = "Обход"
@@ -30,8 +31,14 @@ object ObhodNotifications {
             NotificationManager.IMPORTANCE_LOW
         )
         manager.createNotificationChannel(channel)
+        manager.createNotificationChannel(
+            NotificationChannel(
+                ENGINE_CHANNEL_ID,
+                Text.CHANNEL_NAME,
+                NotificationManager.IMPORTANCE_LOW
+            )
+        )
         manager.cancel(LEGACY_TELEGRAM_NOTIFICATION_ID)
-        manager.cancel(LEGACY_ENGINE_NOTIFICATION_ID)
     }
 
     fun markStarting(context: Context) {
@@ -42,8 +49,8 @@ object ObhodNotifications {
         ObhodTileService.requestUpdate(context)
     }
 
-    fun build(context: Context) =
-        NotificationCompat.Builder(context, CHANNEL_ID)
+    private fun build(context: Context, channelId: String) =
+        NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_shield)
             .setContentTitle(Text.TITLE)
             .setContentText(Text.SUBTITLE)
@@ -60,6 +67,16 @@ object ObhodNotifications {
                 )
             )
             .build()
+
+    fun build(context: Context) = build(context, CHANNEL_ID)
+
+    fun buildEngine(context: Context) = build(context, ENGINE_CHANNEL_ID)
+
+    fun refreshEngine(context: Context, active: Boolean) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (active) manager.notify(ENGINE_NOTIFICATION_ID, buildEngine(context))
+        else manager.cancel(ENGINE_NOTIFICATION_ID)
+    }
 
     fun refresh(context: Context) {
         val vpnPrefs = VpnPreferences.get(context)

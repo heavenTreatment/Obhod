@@ -1,11 +1,9 @@
 package com.heaventreat.obhod.strategy
 
-import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
-import android.os.Process
 import com.heaventreat.obhod.diagnostics.ActivityDiagnosticReport
 import com.heaventreat.obhod.logging.AppLog
 import com.heaventreat.obhod.vpn.VpnPreferences
@@ -251,12 +249,11 @@ internal object ByeByeDpiManager {
     fun stopEngineService(context: Context, port: Int = SOCKS_PORT) {
         runCatching {
             context.startService(
-                Intent(context, ByeDpiEngineService::class.java).setAction(ByeDpiEngineService.ACTION_STOP)
+                Intent(context, ByeDpiEngineService::class.java)
+                    .setAction(ByeDpiEngineService.ACTION_STOP)
             )
-        }
-        if (port > 0 && !awaitPortClosed(port, 2_000L)) {
-            killEngineProcess(context)
-        }
+        }.onFailure { AppLog.w(TAG, "Не удалось отправить команду остановки движка", it) }
+        if (port > 0) awaitPortClosed(port, 8_000L)
     }
 
     fun reselect(
@@ -532,16 +529,6 @@ internal object ByeByeDpiManager {
         Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 100) }
         true
     }.getOrDefault(false)
-
-    private fun killEngineProcess(context: Context) {
-        val activityManager = context.getSystemService(ActivityManager::class.java)
-        val processName = "${context.packageName}:byedpi"
-        engineProcess(activityManager, processName)?.let { Process.killProcess(it.pid) }
-    }
-
-    private fun engineProcess(activityManager: ActivityManager, processName: String) =
-        activityManager.runningAppProcesses.orEmpty()
-            .firstOrNull { it.processName == processName }
 
     private fun waitForSocks(port: Int, timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs

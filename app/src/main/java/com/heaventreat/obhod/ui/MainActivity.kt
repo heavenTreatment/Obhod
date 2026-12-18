@@ -67,7 +67,29 @@ class MainActivity : AppCompatActivity() {
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { continueVpnAndStart() }
+    ) { granted ->
+        if (granted) {
+            continueVpnAndStart()
+        } else {
+            starting = false
+            VpnPreferences.get(this).edit()
+                .putBoolean(VpnPreferences.STARTING, false).apply()
+            AppLog.w("UI", "Разрешение на уведомления не получено")
+            Toast.makeText(
+                this,
+                "Без уведомлений обход не может работать в фоне",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private val updateNotificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            AppLog.w("AppUpdate", "Уведомления об обновлении запрещены")
+        }
+    }
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -362,6 +384,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun downloadUpdate(update: AppUpdate) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            updateNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         if (update.apkUrl == null) {
             Toast.makeText(
                 this,
@@ -444,7 +472,10 @@ class MainActivity : AppCompatActivity() {
         val vpnPrefs = VpnPreferences.get(this)
         vpnRunning = vpnPrefs.getBoolean(VpnPreferences.RUNNING, false)
         starting = vpnPrefs.getBoolean(VpnPreferences.STARTING, false)
-        autoSelectionStatus = currentAutoSelectionStatus()
+        lifecycleScope.launch(Dispatchers.IO) {
+            val status = currentAutoSelectionStatus()
+            withContext(Dispatchers.Main) { autoSelectionStatus = status }
+        }
         autoSelectionProgress = if (selectedProfileId() == StrategyProfiles.BYEBYEDPI_ID) {
             ByeByeDpiManager.progress(this)
         } else {
@@ -470,7 +501,8 @@ class MainActivity : AppCompatActivity() {
             VpnPreferences.get(this).edit()
                 .putBoolean(VpnPreferences.STARTING, true).apply()
             autoSelectionStatus = "Перезапускаю nZAPRET…"
-            startService(
+            ContextCompat.startForegroundService(
+                this,
                 Intent(this, ObhodVpnService::class.java)
                     .setAction(ObhodVpnService.ACTION_ROOT_RESELECT)
             )
@@ -491,7 +523,8 @@ class MainActivity : AppCompatActivity() {
             .putBoolean(VpnPreferences.STARTING, true).apply()
         autoSelectionStatus = "ByeByeDPI: подбираю тактику заново…"
         AppLog.i("UI", "Запуск повторного авто-подбора ByeByeDPI")
-        startService(
+        ContextCompat.startForegroundService(
+            this,
             Intent(this, ObhodVpnService::class.java)
                 .setAction(ObhodVpnService.ACTION_BYEBYEDPI_RESELECT)
         )
@@ -560,7 +593,10 @@ class MainActivity : AppCompatActivity() {
         VpnPreferences.get(this).edit()
             .putBoolean(VpnPreferences.STARTING, false).apply()
         AppLog.i("UI", "Остановка обхода")
-        startService(Intent(this, ObhodVpnService::class.java).setAction(ObhodVpnService.ACTION_STOP))
+        ContextCompat.startForegroundService(
+            this,
+            Intent(this, ObhodVpnService::class.java).setAction(ObhodVpnService.ACTION_STOP)
+        )
         refreshState()
     }
 

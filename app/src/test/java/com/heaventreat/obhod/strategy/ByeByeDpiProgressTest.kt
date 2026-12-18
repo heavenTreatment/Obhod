@@ -152,8 +152,16 @@ class ByeByeDpiProgressTest {
             AutoStrategyProbe.isBodyAcceptable(204, null, 0, true, 1, 262144)
         )
         assertEquals(
-            true,
+            false,
             AutoStrategyProbe.isBodyAcceptable(403, null, 0, true, 1, 262144)
+        )
+        assertEquals(
+            false,
+            AutoStrategyProbe.isBodyAcceptable(401, null, 0, true, 1, 262144)
+        )
+        assertEquals(
+            false,
+            AutoStrategyProbe.isBodyAcceptable(429, null, 0, true, 1, 262144)
         )
         assertEquals(
             true,

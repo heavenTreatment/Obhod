@@ -6,21 +6,27 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val releaseSigningFile = rootProject.file("keystore.properties")
-val releaseSigningProperties = Properties().apply {
-    if (releaseSigningFile.isFile) {
-        releaseSigningFile.inputStream().use { load(it) }
+val localSigningFile = rootProject.file("keystore.properties")
+val localSigningProperties = Properties().apply {
+    if (localSigningFile.isFile) {
+        localSigningFile.inputStream().use { load(it) }
     }
 }
-if (releaseSigningFile.isFile) {
-    val requiredProperties = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
-    val missingProperties = requiredProperties.filter {
-        releaseSigningProperties.getProperty(it).isNullOrBlank()
-    }
-    check(missingProperties.isEmpty()) {
-        "Missing ${missingProperties.joinToString()} in ${releaseSigningFile.name}"
-    }
-}
+
+fun signingValue(envValue: String?, key: String): String? =
+    envValue?.takeIf { it.isNotBlank() }
+        ?: localSigningProperties.getProperty(key)?.takeIf { it.isNotBlank() }
+
+val signingStoreFileValue = signingValue(System.getenv("OBHOD_KEYSTORE_FILE"), "storeFile")
+val signingStorePassword = signingValue(System.getenv("OBHOD_STORE_PASSWORD"), "storePassword")
+val signingKeyAlias = signingValue(System.getenv("OBHOD_KEY_ALIAS"), "keyAlias")
+val signingKeyPassword = signingValue(System.getenv("OBHOD_KEY_PASSWORD"), "keyPassword")
+
+val signingStoreFile = signingStoreFileValue?.let { rootProject.file(it).takeIf(File::isFile) }
+val releaseSigningReady = signingStoreFile != null &&
+    !signingStorePassword.isNullOrBlank() &&
+    !signingKeyAlias.isNullOrBlank() &&
+    !signingKeyPassword.isNullOrBlank()
 
 android {
     namespace = "com.heaventreat.obhod"
@@ -32,13 +38,8 @@ android {
         minSdk = 30
         targetSdk = 37
         ndkVersion = "27.2.12479018"
-        versionCode = 1
+        versionCode = 2
         versionName = "2.3"
-
-        ndk {
-            abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a", "x86_64"))
-        }
-
     }
 
     splits {
@@ -57,20 +58,20 @@ android {
         }
     }
 
-    if (releaseSigningFile.isFile) {
+    if (releaseSigningReady) {
         signingConfigs {
             create("release") {
-                storeFile = rootProject.file(releaseSigningProperties.getProperty("storeFile"))
-                storePassword = releaseSigningProperties.getProperty("storePassword")
-                keyAlias = releaseSigningProperties.getProperty("keyAlias")
-                keyPassword = releaseSigningProperties.getProperty("keyPassword")
+                storeFile = signingStoreFile!!
+                storePassword = signingStorePassword!!
+                keyAlias = signingKeyAlias!!
+                keyPassword = signingKeyPassword!!
             }
         }
     }
 
     buildTypes {
         release {
-            if (releaseSigningFile.isFile) {
+            if (releaseSigningReady) {
                 signingConfig = signingConfigs.getByName("release")
             }
             isMinifyEnabled = true
@@ -105,6 +106,15 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+}
+
+if (!releaseSigningReady &&
+    gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+) {
+    throw GradleException(
+        "Release signing is not configured. Set OBHOD_KEYSTORE_FILE, OBHOD_STORE_PASSWORD, " +
+            "OBHOD_KEY_ALIAS and OBHOD_KEY_PASSWORD, or provide a complete keystore.properties."
+    )
 }
 
 androidComponents {

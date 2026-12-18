@@ -2,8 +2,12 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="telegram_mtproxy.xml" />
+        <exclude domain="sharedpref" path="obhod.xml" />
+        <exclude domain="sharedpref" path="obhod_updates.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="telegram_mtproxy.xml" />
+        <exclude domain="sharedpref" path="obhod.xml" />
+        <exclude domain="sharedpref" path="obhod_updates.xml" />
     </device-transfer>
 </data-extraction-rules>
