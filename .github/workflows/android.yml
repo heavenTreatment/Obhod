@@ -13,12 +13,31 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
-    - name: set up JDK 11
+
+    - name: set up JDK 17
       uses: actions/setup-java@v4
       with:
-        java-version: '11'
+        java-version: '17'
         distribution: 'temurin'
         cache: gradle
+
+    # The Rust crate is cross-compiled for every packaged ABI, so the std
+    # libraries for those targets have to be installed in the toolchain.
+    - name: set up Rust
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+    - name: cache cargo
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          app/build/rust/target
+        key: ${{ runner.os }}-cargo-${{ hashFiles('native/tgwsproxy/Cargo.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-cargo-
 
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
