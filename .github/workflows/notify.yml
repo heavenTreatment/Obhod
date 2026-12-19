@@ -35,7 +35,7 @@ jobs:
             exit 1
           }
 
-          for tool in curl jq sed tr awk sleep mktemp wc; do
+          for tool in curl jq sed tr awk sleep mktemp wc base64 cut grep head; do
             command -v "$tool" >/dev/null 2>&1 || fail "Required tool is missing: $tool"
           done
 
@@ -133,6 +133,7 @@ jobs:
               --write-out '%{http_code}' \
               --request POST \
               --header 'Content-Type: application/json' \
+              --header 'User-Agent: github-actions-notify/1.0' \
               --header "Authorization: Bearer ${OIDC_TOKEN}" \
               --data-binary "$PAYLOAD" \
               "$WEBHOOK_URL")"; then
@@ -158,6 +159,18 @@ jobs:
             elif [[ "$HTTP_CODE" =~ ^(408|425|429|5[0-9]{2})$ ]]; then
               RETRYABLE=true
             else
+              echo "::group::Webhook debug (HTTP ${HTTP_CODE})"
+              echo "--- response headers ---"
+              grep -iE '^(HTTP/|server:|cf-ray:|cf-mitigated:|content-type:|www-authenticate:)' "$HEADERS_FILE" || true
+              echo "--- response body (first 1000 bytes) ---"
+              head -c 1000 "$RESPONSE_FILE" | tr -d '\000' || true
+              echo
+              echo "--- OIDC claims (payload only, no signature) ---"
+              CLAIMS_B64="$(cut -d. -f2 <<< "$OIDC_TOKEN" | tr '_-' '/+')"
+              while (( ${#CLAIMS_B64} % 4 )); do CLAIMS_B64+="="; done
+              base64 -d <<< "$CLAIMS_B64" 2>/dev/null \
+                | jq '{iss, aud, sub, repository, repository_id, ref, event_name, actor, job_workflow_ref}' || true
+              echo "::endgroup::"
               fail "Webhook rejected the notification (HTTP ${HTTP_CODE})."
             fi
 
