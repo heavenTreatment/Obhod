@@ -3,7 +3,6 @@ name: Notify
 on:
   push:
 
-
 jobs:
   notify:
     runs-on: ubuntu-latest
@@ -65,13 +64,15 @@ jobs:
           TITLE=""
           BODY=""
           LINK="$REPO_URL"
+          EVENT_ACTION=""
 
           case "$EVENT_NAME" in
             push)
+              EVENT_ACTION="push"
               TITLE="$(event_value '.head_commit.message // .commits[-1].message // .ref // "Push"')"
               LINK="$(event_value '.compare // .head_commit.url // .repository.html_url')"
               ;;
-          *)
+            *)
               fail "Unsupported GitHub Actions event: ${EVENT_NAME}. No notification was sent."
               ;;
           esac
@@ -85,7 +86,7 @@ jobs:
             LINK="$REPO_URL"
           fi
 
-          DELIVERY_ID="${REPOSITORY_ID}:${RUN_ID}:${RUN_ATTEMPT}:${EVENT_NAME}:${EVENT_ACTION}"
+          DELIVERY_ID="${REPOSITORY_ID}:${RUN_ID}:${RUN_ATTEMPT}:${EVENT_NAME}:${EVENT_ACTION:-none}"
           PAYLOAD="$(jq -cn \
             --arg repository "$REPO" \
             --arg repository_id "$REPOSITORY_ID" \
