@@ -1,1 +1,176 @@
+name: Notify
 
+on:
+  push:
+
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: none
+      id-token: write
+    env:
+      REPO: ${{ github.repository }}
+      REPOSITORY_ID: ${{ github.repository_id }}
+      EVENT_NAME: ${{ github.event_name }}
+      ACTOR: ${{ github.actor }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_ATTEMPT: ${{ github.run_attempt }}
+      WEBHOOK_URL: https://notifier.jaxbastard.space/webhook
+      OIDC_AUDIENCE: notify-webhook
+    steps:
+      - name: Build and send notification
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+
+          fail() {
+            local message="$1"
+            message="${message//$'\r'/ }"
+            message="${message//$'\n'/ }"
+            message="${message:0:1000}"
+            printf '::error::%s\n' "$message" >&2
+            exit 1
+          }
+
+          for tool in curl jq sed tr awk sleep mktemp wc; do
+            command -v "$tool" >/dev/null 2>&1 || fail "Required tool is missing: $tool"
+          done
+
+          [[ "$REPO" =~ ^[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}$ ]] || fail "Invalid GitHub repository name."
+          [[ "$REPOSITORY_ID" =~ ^[0-9]{1,40}$ ]] || fail "Invalid GitHub repository ID."
+          [[ "$RUN_ID" =~ ^[0-9]{1,40}$ ]] || fail "Invalid GitHub run ID."
+          [[ "$RUN_ATTEMPT" =~ ^[0-9]{1,8}$ ]] || fail "Invalid GitHub run attempt."
+          [[ "$ACTOR" =~ ^[A-Za-z0-9-]{1,100}(\[bot\])?$ ]] || fail "Invalid GitHub actor name."
+          [[ "$EVENT_NAME" =~ ^[A-Za-z0-9_]{1,80}$ ]] || fail "Invalid GitHub event name."
+
+          EVENT_PATH="${GITHUB_EVENT_PATH:-}"
+          [[ -n "$EVENT_PATH" && -s "$EVENT_PATH" ]] || fail "GitHub event payload is missing or empty."
+          EVENT_SIZE="$(wc -c < "$EVENT_PATH")"
+          (( EVENT_SIZE <= 25000000 )) || fail "GitHub event payload is unexpectedly large."
+          jq -e 'type == "object"' "$EVENT_PATH" >/dev/null || fail "GitHub event payload must be a JSON object."
+
+          # Read only fixed jq expressions; event data is never evaluated as shell code.
+          event_value() {
+            local expression="$1"
+            jq -r "((if type == \"object\" then . else {} end) | (${expression})) // \"\" | tostring" "$EVENT_PATH" \
+              | tr '\000\r\n\t' '    ' \
+              | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//'
+          }
+
+          REPO_URL="https://github.com/${REPO}"
+          TITLE=""
+          BODY=""
+          LINK="$REPO_URL"
+
+          case "$EVENT_NAME" in
+            push)
+              TITLE="$(event_value '.head_commit.message // .commits[-1].message // .ref // "Push"')"
+              LINK="$(event_value '.compare // .head_commit.url // .repository.html_url')"
+              ;;
+          *)
+              fail "Unsupported GitHub Actions event: ${EVENT_NAME}. No notification was sent."
+              ;;
+          esac
+
+          TITLE="${TITLE:0:800}"
+          BODY="${BODY:0:5000}"
+          [[ -n "$TITLE" ]] || TITLE="$EVENT_NAME"
+
+          # Only GitHub links are forwarded. The Worker validates this field again.
+          if [[ ! "$LINK" =~ ^https://github\.com(/|$) || "$LINK" =~ [[:space:]\\\"\'\<\>] || ${#LINK} -gt 500 ]]; then
+            LINK="$REPO_URL"
+          fi
+
+          DELIVERY_ID="${REPOSITORY_ID}:${RUN_ID}:${RUN_ATTEMPT}:${EVENT_NAME}:${EVENT_ACTION}"
+          PAYLOAD="$(jq -cn \
+            --arg repository "$REPO" \
+            --arg repository_id "$REPOSITORY_ID" \
+            --arg run_id "$RUN_ID" \
+            --arg run_attempt "$RUN_ATTEMPT" \
+            --arg actor "$ACTOR" \
+            --arg event_name "$EVENT_NAME" \
+            --arg event_action "$EVENT_ACTION" \
+            --arg delivery_id "$DELIVERY_ID" \
+            --arg title "$TITLE" \
+            --arg body "$BODY" \
+            --arg url "$LINK" \
+            '{schema_version: 1, repository: $repository, repository_id: $repository_id, run_id: $run_id, run_attempt: $run_attempt, actor: $actor, event_name: $event_name, event_action: $event_action, delivery_id: $delivery_id, title: $title, body: $body, url: $url}')"
+
+          [[ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]] || fail "GitHub OIDC request URL is unavailable; ensure id-token: write is granted."
+          [[ -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]] || fail "GitHub OIDC request token is unavailable; ensure id-token: write is granted."
+          [[ "$ACTIONS_ID_TOKEN_REQUEST_URL" == https://* ]] || fail "GitHub OIDC request URL must use HTTPS."
+
+          if ! OIDC_RESPONSE="$(curl --fail-with-body --silent --show-error \
+            --connect-timeout 10 --max-time 20 \
+            --get --data-urlencode "audience=${OIDC_AUDIENCE}" \
+            --header "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL")"; then
+            fail "GitHub OIDC token request failed. Check the Actions OIDC configuration."
+          fi
+
+          OIDC_TOKEN="$(jq -er '.value | select(type == "string" and length > 100)' <<< "$OIDC_RESPONSE")" \
+            || fail "GitHub OIDC response did not contain a valid token."
+          [[ "$OIDC_TOKEN" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$ ]] \
+            || fail "GitHub returned an invalid OIDC JWT."
+          printf '::add-mask::%s\n' "$OIDC_TOKEN"
+
+          RESPONSE_FILE="$(mktemp)"
+          HEADERS_FILE="$(mktemp)"
+          trap 'rm -f "$RESPONSE_FILE" "$HEADERS_FILE"' EXIT
+
+          for attempt in 1 2 3 4; do
+            : > "$RESPONSE_FILE"
+            : > "$HEADERS_FILE"
+            if HTTP_CODE="$(curl --silent --show-error \
+              --connect-timeout 10 --max-time 30 \
+              --output "$RESPONSE_FILE" \
+              --dump-header "$HEADERS_FILE" \
+              --write-out '%{http_code}' \
+              --request POST \
+              --header 'Content-Type: application/json' \
+              --header "Authorization: Bearer ${OIDC_TOKEN}" \
+              --data-binary "$PAYLOAD" \
+              "$WEBHOOK_URL")"; then
+              CURL_EXIT=0
+            else
+              CURL_EXIT=$?
+            fi
+
+            if (( CURL_EXIT == 0 )) && [[ "$HTTP_CODE" =~ ^2[0-9]{2}$ ]]; then
+              if jq -e 'type == "object" and .accepted == true' "$RESPONSE_FILE" >/dev/null 2>&1; then
+                echo "Notification accepted by JaxNotifier (HTTP ${HTTP_CODE})."
+                exit 0
+              fi
+              fail "Webhook returned HTTP ${HTTP_CODE} but did not confirm acceptance."
+            fi
+
+            RETRYABLE=false
+            if (( CURL_EXIT != 0 )); then
+              case "$CURL_EXIT" in
+                35|51|60|77) fail "TLS certificate/handshake validation failed (curl ${CURL_EXIT}); refusing to retry an insecure connection." ;;
+                *) RETRYABLE=true ;;
+              esac
+            elif [[ "$HTTP_CODE" =~ ^(408|425|429|5[0-9]{2})$ ]]; then
+              RETRYABLE=true
+            else
+              fail "Webhook rejected the notification (HTTP ${HTTP_CODE})."
+            fi
+
+            if [[ "$RETRYABLE" == true ]]; then
+              if (( attempt == 4 )); then
+                fail "Webhook delivery failed after ${attempt} attempts (HTTP ${HTTP_CODE:-network error}, curl ${CURL_EXIT})."
+              fi
+              RETRY_AFTER="$(awk 'tolower($1) == "retry-after:" { gsub(/\r/, "", $2); if ($2 ~ /^[0-9]+$/) { print $2; exit } }' "$HEADERS_FILE")"
+              if [[ "$RETRY_AFTER" =~ ^[0-9]+$ ]] && (( RETRY_AFTER >= 1 && RETRY_AFTER <= 30 )); then
+                DELAY="$RETRY_AFTER"
+              else
+                DELAY=$((attempt * 2))
+              fi
+              echo "Temporary webhook failure (attempt ${attempt}/4); retrying in ${DELAY}s."
+              sleep "$DELAY"
+            fi
+          done
