@@ -89,4 +89,4 @@ adb install -r app/build/outputs/apk/debug/app-universal-debug.apk # если д
 
 Для поддержки / баг репортов / вопросов можно писать [лично мне](https://t.me/heavenTreat). 
 
-Вы также можете меня поддержать на [Donation Alerts](https://dalink.to/skytr1x)
+Вы также можете меня поддержать на [Donation Alerts](https://dalink.to/skytr1x).
