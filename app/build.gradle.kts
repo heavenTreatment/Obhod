@@ -1,3 +1,5 @@
+import com.android.build.api.variant.HasHostTestsBuilder
+import com.android.build.api.variant.HostTestBuilder
 import org.gradle.api.tasks.Exec
 import java.util.Properties
 
@@ -119,7 +121,9 @@ if (!releaseSigningReady &&
 
 androidComponents {
     beforeVariants { variantBuilder ->
-        variantBuilder.javaClass.methods.find { it.name == "setUnitTestEnabled" }?.invoke(variantBuilder, true)
+        val hostTests = (variantBuilder as? HasHostTestsBuilder)?.hostTests
+        val unitTests = hostTests?.get(HostTestBuilder.UNIT_TEST_TYPE)
+        if (unitTests != null) unitTests.enable = true
     }
 }
 

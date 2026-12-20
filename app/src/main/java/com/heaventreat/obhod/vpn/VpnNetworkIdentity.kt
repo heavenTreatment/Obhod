@@ -1,6 +1,9 @@
 package com.heaventreat.obhod.vpn
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
@@ -21,9 +24,18 @@ internal class VpnNetworkIdentity(
         val caps = connectivity.getNetworkCapabilities(network) ?: return "default"
         if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
             val telephony = context.getSystemService(TelephonyManager::class.java)
-            val operator = runCatching { telephony.networkOperator }.getOrNull().orEmpty()
-                .ifBlank { runCatching { telephony.simOperator }.getOrNull().orEmpty() }
-            val radio = runCatching { radioGeneration(telephony) }.getOrDefault("")
+            val canReadTelephony = canReadTelephony()
+            val operator = if (canReadTelephony) {
+                runCatching { telephony.networkOperator }.getOrNull().orEmpty()
+                    .ifBlank { runCatching { telephony.simOperator }.getOrNull().orEmpty() }
+            } else {
+                ""
+            }
+            val radio = if (canReadTelephony) {
+                runCatching { radioGeneration(telephony) }.getOrDefault("")
+            } else {
+                ""
+            }
             return buildString {
                 append("mobile_")
                 append(operator.ifBlank { "unknown" })
@@ -87,7 +99,16 @@ internal class VpnNetworkIdentity(
         return mtu.coerceIn(minimum, 1500)
     }
 
+    private fun canReadTelephony(): Boolean =
+        context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) ==
+            PackageManager.PERMISSION_GRANTED ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                context.checkSelfPermission(Manifest.permission.READ_BASIC_PHONE_STATE) ==
+                PackageManager.PERMISSION_GRANTED)
+
+    @SuppressLint("MissingPermission")
     private fun radioGeneration(telephony: TelephonyManager): String {
+        if (!canReadTelephony()) return ""
         val type = runCatching { telephony.dataNetworkType }.getOrNull() ?: return ""
         return when {
             type == TelephonyManager.NETWORK_TYPE_LTE -> "4g"

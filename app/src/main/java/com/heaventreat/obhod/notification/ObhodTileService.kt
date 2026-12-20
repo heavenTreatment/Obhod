@@ -1,5 +1,6 @@
 package com.heaventreat.obhod.notification
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -70,6 +71,7 @@ class ObhodTileService : TileService() {
         super.onStopListening()
     }
 
+    @SuppressLint("StartActivityAndCollapseDeprecated")
     override fun onClick() {
         super.onClick()
         val prefs = VpnPreferences.get(this)

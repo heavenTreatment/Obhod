@@ -18,6 +18,8 @@ internal object RootShell {
             .firstOrNull { File(it).exists() } ?: "su"
     }
 
+    fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
     fun isRootAvailable(): Boolean {
         val result = run("id", timeoutMs = 2_000, killOnTimeout = false)
         return result.ok && result.output.contains("uid=0")
@@ -31,7 +33,7 @@ internal object RootShell {
     ): Result {
         val token = "obhod_su_${System.nanoTime()}_${tokenSeq.getAndIncrement()}"
         val onTimeout: () -> Unit = if (killOnTimeout) ({ killTree(token) }) else ({ })
-        return execute("obhod_token='$token'; $command", input, timeoutMs, onTimeout)
+        return execute("obhod_token=${quote(token)}; $command", input, timeoutMs, onTimeout)
     }
 
     private fun execute(
@@ -109,7 +111,7 @@ internal object RootShell {
     private fun killTree(token: String) {
         val selfPid = android.os.Process.myPid()
         val script = """
-            t='$token'
+            t=${quote(token)}
             self=$selfPid
             base=''
             for f in /proc/[0-9]*/cmdline; do

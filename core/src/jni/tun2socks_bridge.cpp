@@ -2,6 +2,8 @@
 #include <android/log.h>
 #include <unistd.h>
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -18,10 +20,10 @@ extern "C" {
 
 static std::atomic<bool> g_tunnelRunning{false};
 static std::atomic<bool> g_tunnelStopping{false};
-static std::atomic<uint64_t> g_generation{0};
 static std::thread g_tunnelThread;
 static std::mutex g_tunnelMutex;
 static std::mutex g_stopMutex;
+static std::condition_variable g_tunnelCv;
 
 static std::string jstringToUtf8(JNIEnv* env, jstring value) {
     if (!value) return std::string();
@@ -89,10 +91,9 @@ Java_com_heaventreat_obhod_bridge_NativeBridge_startTunnel(
         return JNI_FALSE;
     }
     LOGD("Starting Hev tun2socks: tunFd=%d, config=%s", fd, cfgPath.c_str());
-    const uint64_t generation = g_generation.load();
     g_tunnelRunning.store(true);
     try {
-        g_tunnelThread = std::thread([fd, cfgPath, generation]() {
+        g_tunnelThread = std::thread([fd, cfgPath]() {
             const int result = hev_socks5_tunnel_main_from_file(cfgPath.c_str(), fd);
             close(fd);
             if (result < 0) {
@@ -100,15 +101,17 @@ Java_com_heaventreat_obhod_bridge_NativeBridge_startTunnel(
             } else {
                 LOGD("Hev tun2socks stopped with result %d", result);
             }
-            std::lock_guard<std::mutex> stateLock(g_tunnelMutex);
-            if (g_generation.load() == generation) {
+            {
+                std::lock_guard<std::mutex> stateLock(g_tunnelMutex);
                 g_tunnelStopping.store(false);
                 g_tunnelRunning.store(false);
             }
+            g_tunnelCv.notify_all();
         });
     } catch (const std::exception& error) {
         close(fd);
         g_tunnelRunning.store(false);
+        g_tunnelStopping.store(false);
         LOGE("Failed to start Hev thread: %s", error.what());
         return JNI_FALSE;
     }
@@ -123,23 +126,41 @@ Java_com_heaventreat_obhod_bridge_NativeBridge_isTunnelRunning(JNIEnv*, jclass) 
 JNIEXPORT void JNICALL
 Java_com_heaventreat_obhod_bridge_NativeBridge_stopTunnel(JNIEnv*, jclass) {
     std::lock_guard<std::mutex> stopLock(g_stopMutex);
+    std::thread worker;
     {
         std::lock_guard<std::mutex> lock(g_tunnelMutex);
         if (!g_tunnelRunning.load()) {
             if (g_tunnelThread.joinable()) g_tunnelThread.join();
+            g_tunnelStopping.store(false);
             return;
         }
         g_tunnelStopping.store(true);
-        g_generation.fetch_add(1);
+        worker = std::move(g_tunnelThread);
     }
 
     hev_socks5_tunnel_quit();
 
-    if (g_tunnelThread.joinable()) g_tunnelThread.join();
-    std::lock_guard<std::mutex> lock(g_tunnelMutex);
-    g_generation.fetch_add(1);
-    g_tunnelStopping.store(false);
-    g_tunnelRunning.store(false);
+    {
+        std::unique_lock<std::mutex> lock(g_tunnelMutex);
+        const bool stopped = g_tunnelCv.wait_for(
+            lock,
+            std::chrono::seconds(2),
+            []() { return !g_tunnelRunning.load(); }
+        );
+        if (!stopped) {
+            LOGE("Hev tun2socks did not stop within timeout");
+            lock.unlock();
+            if (worker.joinable()) {
+                std::thread([thread = std::move(worker)]() mutable {
+                    thread.join();
+                }).detach();
+            }
+            return;
+        }
+        g_tunnelRunning.store(false);
+        g_tunnelStopping.store(false);
+    }
+    if (worker.joinable()) worker.join();
 }
 
 }

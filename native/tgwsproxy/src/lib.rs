@@ -11,9 +11,9 @@ use once_cell::sync::OnceCell;
 use parking_lot::Mutex;
 use proxy::{parse_cidr_pool, run_proxy, ProxyPools};
 use std::collections::HashMap;
-use std::ffi::{CStr, CString};
+use std::ffi::CStr;
 use std::os::raw::{c_char, c_int};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::runtime::Runtime;
 use tokio_util::sync::CancellationToken;
@@ -27,9 +27,42 @@ struct ProxyState {
 }
 
 static STATE: OnceCell<Mutex<Option<ProxyState>>> = OnceCell::new();
+static STOPPING: AtomicBool = AtomicBool::new(false);
 
 fn state_cell() -> &'static Mutex<Option<ProxyState>> {
     STATE.get_or_init(|| Mutex::new(None))
+}
+
+fn validate_start_args(host: &str, port: c_int, secret: &str) -> Result<u16, c_int> {
+    if host.is_empty() {
+        return Err(-2);
+    }
+    if !(1..=65535).contains(&port) {
+        return Err(-2);
+    }
+    if secret.len() != 32 || !secret.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(-2);
+    }
+    Ok(port as u16)
+}
+
+fn write_c_string(out: *mut c_char, out_len: usize, value: &str) -> c_int {
+    if out.is_null() || out_len == 0 {
+        return -1;
+    }
+    let bytes: Vec<u8> = value
+        .as_bytes()
+        .iter()
+        .map(|&b| if b == 0 { b' ' } else { b })
+        .collect();
+    if bytes.len() + 1 > out_len {
+        return -1;
+    }
+    unsafe {
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), out as *mut u8, bytes.len());
+        *out.add(bytes.len()) = 0;
+    }
+    0
 }
 
 fn runtime() -> &'static Runtime {
@@ -61,25 +94,26 @@ pub unsafe extern "C" fn StartProxy(
     c_secret: *const c_char,
     verbose: c_int,
 ) -> c_int {
+    let host = cstr_to_string(c_host);
+    let dc_ips_str = cstr_to_string(c_dc_ips);
+    let secret_str = cstr_to_string(c_secret);
+    let go_port = match validate_start_args(&host, port, &secret_str) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
+    let is_verbose = verbose != 0;
+
     let cell = state_cell();
     let mut guard = cell.lock();
 
-    if guard.is_some() {
+    if guard.is_some() || STOPPING.load(Ordering::Acquire) {
         return -1;
     }
-
-    let host = cstr_to_string(c_host);
-    let go_port = port as u16;
-    let dc_ips_str = cstr_to_string(c_dc_ips);
-    let secret_str = cstr_to_string(c_secret);
-    let is_verbose = verbose != 0;
 
     init_logging(is_verbose);
     cfproxy::clear_cfproxy_429_cooldowns();
 
-    if secret_str.len() == 32 && hex::decode(&secret_str).is_ok() {
-        *PROXY_SECRET.write() = secret_str;
-    }
+    *PROXY_SECRET.write() = secret_str;
 
     cfproxy::init_cfproxy_domains();
 
@@ -143,11 +177,18 @@ pub unsafe extern "C" fn StartProxy(
 #[unsafe(no_mangle)]
 pub extern "C" fn StopProxy() -> c_int {
     let cell = state_cell();
-    let mut guard = cell.lock();
-
-    let state = match guard.take() {
-        Some(s) => s,
-        None => return -1,
+    let state = {
+        let mut guard = cell.lock();
+        if STOPPING.swap(true, Ordering::AcqRel) {
+            return -1;
+        }
+        match guard.take() {
+            Some(s) => s,
+            None => {
+                STOPPING.store(false, Ordering::Release);
+                return -1;
+            }
+        }
     };
 
     linfo!("StopProxy: cancelling all tasks");
@@ -173,6 +214,7 @@ pub extern "C" fn StopProxy() -> c_int {
     proxy::set_ws_pool_fronting_first(true);
 
     linfo!("StopProxy: exit");
+    STOPPING.store(false, Ordering::Release);
     0
 }
 
@@ -262,13 +304,13 @@ pub unsafe extern "C" fn SetSecret(c_secret: *const c_char) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn GetStats() -> *mut c_char {
+pub unsafe extern "C" fn GetStats(out: *mut c_char, out_len: usize) -> c_int {
     let s = STATS.summary();
-    CString::new(s).unwrap_or_default().into_raw()
+    write_c_string(out, out_len, &s)
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn GetSecretWithPrefix() -> *mut c_char {
+pub unsafe extern "C" fn GetSecretWithPrefix(out: *mut c_char, out_len: usize) -> c_int {
     let sec = PROXY_SECRET.read().clone();
     let ftls = FAKE_TLS_DOMAIN.read().clone();
     let full = if ftls.is_empty() {
@@ -283,19 +325,86 @@ pub extern "C" fn GetSecretWithPrefix() -> *mut c_char {
                 .collect::<String>()
         )
     };
-    CString::new(full).unwrap_or_default().into_raw()
+    write_c_string(out, out_len, &full)
 }
 
-/// # Safety
-/// `p` must be null or a pointer previously returned by `GetStats` or
-/// `GetSecretWithPrefix` that has not already been freed.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn FreeString(p: *mut c_char) {
-    if p.is_null() {
-        return;
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    static FFI_LOCK: Mutex<()> = Mutex::new(());
+
+    fn c(s: &str) -> std::ffi::CString {
+        std::ffi::CString::new(s).unwrap()
     }
-    // SAFETY: the caller guarantees p came from CString::into_raw and is freed exactly once here.
-    unsafe {
-        let _ = CString::from_raw(p);
+
+    #[test]
+    fn rejects_invalid_start_arguments() {
+        let valid_secret = "0123456789abcdef0123456789abcdef";
+        assert_eq!(validate_start_args("", 1444, valid_secret), Err(-2));
+        assert_eq!(validate_start_args("127.0.0.1", 0, valid_secret), Err(-2));
+        assert_eq!(validate_start_args("127.0.0.1", 65536, valid_secret), Err(-2));
+        assert_eq!(validate_start_args("127.0.0.1", -1, valid_secret), Err(-2));
+        assert_eq!(validate_start_args("127.0.0.1", 1444, ""), Err(-2));
+        assert_eq!(validate_start_args("127.0.0.1", 1444, "short"), Err(-2));
+        assert_eq!(
+            validate_start_args("127.0.0.1", 1444, "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"),
+            Err(-2)
+        );
+        assert_eq!(validate_start_args("127.0.0.1", 1444, valid_secret), Ok(1444));
+        assert_eq!(validate_start_args("127.0.0.1", 65535, valid_secret), Ok(65535));
+    }
+
+    #[test]
+    fn writes_bounded_c_string() {
+        let mut buf = [0i8; 16];
+        assert_eq!(write_c_string(buf.as_mut_ptr(), buf.len(), "hello"), 0);
+        let text = unsafe { CStr::from_ptr(buf.as_ptr()) }.to_str().unwrap();
+        assert_eq!(text, "hello");
+        assert_eq!(write_c_string(buf.as_mut_ptr(), 4, "hello"), -1);
+        assert_eq!(write_c_string(std::ptr::null_mut(), 16, "hello"), -1);
+    }
+
+    #[test]
+    fn ffi_rejects_invalid_inputs_and_idle_stop() {
+        let _guard = FFI_LOCK.lock().unwrap();
+        let host = c("127.0.0.1");
+        let ips = c("");
+        let secret = c("0123456789abcdef0123456789abcdef");
+        assert_eq!(StopProxy(), -1);
+        assert_eq!(
+            unsafe { StartProxy(host.as_ptr(), 0, ips.as_ptr(), secret.as_ptr(), 0) },
+            -2
+        );
+        assert_eq!(
+            unsafe { StartProxy(host.as_ptr(), 70000, ips.as_ptr(), secret.as_ptr(), 0) },
+            -2
+        );
+        let bad_secret = c("not-a-secret");
+        assert_eq!(
+            unsafe { StartProxy(host.as_ptr(), 1444, ips.as_ptr(), bad_secret.as_ptr(), 0) },
+            -2
+        );
+        assert_eq!(StopProxy(), -1);
+    }
+
+    #[test]
+    fn start_and_stop_proxy_roundtrip() {
+        let _guard = FFI_LOCK.lock().unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let host = c("127.0.0.1");
+        let ips = c("");
+        let secret = c("0123456789abcdef0123456789abcdef");
+        let started = unsafe { StartProxy(host.as_ptr(), port as c_int, ips.as_ptr(), secret.as_ptr(), 0) };
+        assert_eq!(started, 0);
+        assert_eq!(
+            unsafe { StartProxy(host.as_ptr(), port as c_int, ips.as_ptr(), secret.as_ptr(), 0) },
+            -1
+        );
+        assert_eq!(StopProxy(), 0);
+        assert_eq!(StopProxy(), -1);
     }
 }

@@ -7,6 +7,7 @@ typedef int (*start_proxy_fn)(const char *, int, const char *, const char *, int
 typedef int (*stop_proxy_fn)(void);
 typedef void (*set_pool_size_fn)(int);
 typedef void (*set_cache_dir_fn)(const char *);
+typedef void (*set_disable_secure_fn)(int);
 
 static pthread_mutex_t load_mutex = PTHREAD_MUTEX_INITIALIZER;
 static void *proxy_library;
@@ -14,6 +15,7 @@ static start_proxy_fn proxy_start;
 static stop_proxy_fn proxy_stop;
 static set_pool_size_fn proxy_set_pool_size;
 static set_cache_dir_fn proxy_set_cache_dir;
+static set_disable_secure_fn proxy_set_disable_secure;
 
 static int ensure_loaded(void) {
     pthread_mutex_lock(&load_mutex);
@@ -24,15 +26,18 @@ static int ensure_loaded(void) {
             stop_proxy_fn stop;
             set_pool_size_fn pool;
             set_cache_dir_fn cache;
+            set_disable_secure_fn secure;
             *(void **) (&start) = dlsym(library, "StartProxy");
             *(void **) (&stop) = dlsym(library, "StopProxy");
             *(void **) (&pool) = dlsym(library, "SetPoolSize");
             *(void **) (&cache) = dlsym(library, "SetCfProxyCacheDir");
-            if (start != NULL && stop != NULL && pool != NULL && cache != NULL) {
+            *(void **) (&secure) = dlsym(library, "SetDisableSecure");
+            if (start != NULL && stop != NULL && pool != NULL && cache != NULL && secure != NULL) {
                 proxy_start = start;
                 proxy_stop = stop;
                 proxy_set_pool_size = pool;
                 proxy_set_cache_dir = cache;
+                proxy_set_disable_secure = secure;
                 proxy_library = library;
             } else {
                 dlclose(library);
@@ -71,6 +76,7 @@ Java_com_heaventreat_obhod_proxy_NativeTelegramProxy_nativeStart(
 
     proxy_set_pool_size(4);
     proxy_set_cache_dir(cache_chars);
+    proxy_set_disable_secure(0);
     result = proxy_start(host_chars, port, "", secret_chars, 1);
 
 done:

@@ -12,7 +12,7 @@ keystore.properties
 
 .cxx/
 .kotlin/
-native/tgwsproxy/target/
+native/*/target/
 
 .DS_Store
 Thumbs.db

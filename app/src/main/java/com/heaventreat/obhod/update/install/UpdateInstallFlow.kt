@@ -82,7 +82,7 @@ internal object UpdateInstallFlow {
             if (!it.moveToFirst()) throw IOException("Downloaded APK record is unavailable")
             it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
         }
-        require(downloadedSize in 1..MAX_APK_BYTES) { "Downloaded APK size is invalid" }
+        require(isAcceptableDownloadedSize(downloadedSize)) { "Downloaded APK size is invalid" }
 
         val apkFile = File(context.cacheDir, "obhod-update-$downloadId.apk")
         try {
@@ -112,18 +112,33 @@ internal object UpdateInstallFlow {
             ?.map { it.toByteArray().toList() }?.toSet()
         val installedCertificates = installed.signingInfo?.signingCertificateHistory
             ?.map { it.toByteArray().toList() }?.toSet()
-        require(!apkCertificates.isNullOrEmpty() && !installedCertificates.isNullOrEmpty() &&
-            apkCertificates.all { it in installedCertificates }) {
+        require(certificatesMatch(apkCertificates, installedCertificates)) {
             "Downloaded APK is signed with a different certificate"
         }
+        validateApkVersion(tag, archive.versionName, installed.versionName)
+    }
+
+    internal fun isAcceptableDownloadedSize(size: Long): Boolean = size in 1..MAX_APK_BYTES
+
+    internal fun installStatusPendingIntentFlags(): Int =
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+
+    internal fun certificatesMatch(
+        apkCertificates: Set<List<Byte>>?,
+        installedCertificates: Set<List<Byte>>?
+    ): Boolean = !apkCertificates.isNullOrEmpty() &&
+        !installedCertificates.isNullOrEmpty() &&
+        apkCertificates.all { it in installedCertificates }
+
+    internal fun validateApkVersion(tag: String, apkVersionName: String?, installedVersionName: String?) {
         val expectedVersion = ReleaseVersion.parse(tag)
             ?: throw IOException("Invalid update release tag: $tag")
-        val apkVersion = ReleaseVersion.parse(archive.versionName.orEmpty())
+        val apkVersion = ReleaseVersion.parse(apkVersionName.orEmpty())
             ?: throw IOException("APK version does not match the release tag")
         require(apkVersion == expectedVersion) {
-            "APK version ${archive.versionName} does not match $tag"
+            "APK version $apkVersionName does not match $tag"
         }
-        val installedVersion = installed.versionName?.let(ReleaseVersion::parse)
+        val installedVersion = installedVersionName?.let(ReleaseVersion::parse)
             ?: throw IOException("Installed application version is invalid")
         require(apkVersion > installedVersion) { "Downloaded APK is not newer than the installed app" }
     }
@@ -148,16 +163,11 @@ internal object UpdateInstallFlow {
                 val statusIntent = Intent(context, UpdateInstallStatusReceiver::class.java)
                     .setAction(STATUS_ACTION)
                     .putExtra(DOWNLOAD_ID_EXTRA, downloadId)
-                val mutabilityFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    PendingIntent.FLAG_MUTABLE
-                } else {
-                    0
-                }
                 val statusPendingIntent = PendingIntent.getBroadcast(
                     context,
                     downloadId.toInt(),
                     statusIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or mutabilityFlag
+                    installStatusPendingIntentFlags()
                 )
                 session.commit(statusPendingIntent.intentSender)
             }

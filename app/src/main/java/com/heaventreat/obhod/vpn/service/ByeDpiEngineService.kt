@@ -10,6 +10,7 @@ import com.heaventreat.obhod.notification.ObhodNotifications
 import com.heaventreat.obhod.proxy.ByeDpiEngine
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicInteger
 
 class ByeDpiEngineService : Service() {
     companion object {
@@ -22,30 +23,34 @@ class ByeDpiEngineService : Service() {
         const val EXTRA_TAG = "tag"
         const val EXTRA_MESSAGE = "message"
         private const val TAG = "ByeDpiEngine"
-        private const val START_JOIN_TIMEOUT_MS = 100L
-        private const val STOP_JOIN_TIMEOUT_MS = 2_500L
+        private const val STOP_JOIN_TIMEOUT_MS = 2_000L
+        private const val STOP_ATTEMPTS = 2
     }
+
+    private data class PendingStart(val args: Array<String>, val startId: Int)
 
     private val control = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "ByeDPI-control").apply { isDaemon = true }
     }
 
-    private val workerLock = Any()
-    @Volatile private var stopping = false
     @Volatile private var destroyed = false
-    @Volatile private var worker: Thread? = null
-    private var pendingStarts = 0
+    @Volatile private var latestStartId = 0
+    private val pendingStartRequests = AtomicInteger(0)
+    private var worker: Thread? = null
+    private var pendingStart: PendingStart? = null
+    private var workerGeneration = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         when (intent?.action) {
             ACTION_START -> {
                 val args = intent.getStringArrayExtra(EXTRA_ARGS)
                 if (intent.getBooleanExtra(EXTRA_FOREGROUND, false)) enterForeground()
-                synchronized(workerLock) { pendingStarts++ }
+                pendingStartRequests.incrementAndGet()
                 if (!postControl { startEngine(args, startId) }) {
-                    synchronized(workerLock) { pendingStarts-- }
+                    pendingStartRequests.decrementAndGet()
                     stopSelfResult(startId)
                 }
             }
@@ -64,31 +69,31 @@ class ByeDpiEngineService : Service() {
         false
     }
 
-    private fun startEngine(args: Array<String>?, startId: Int) {
-        synchronized(workerLock) {
-            if (pendingStarts > 0) pendingStarts--
-        }
-        val current = worker
-        if (current != null && current.isAlive) {
-            try {
-                current.join(START_JOIN_TIMEOUT_MS)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                return
-            }
-            if (current.isAlive) return
-        }
-        if (args.isNullOrEmpty()) {
-            AppLog.e(TAG, "ByeByeDPI engine received an empty argument list")
-            if (synchronized(workerLock) { pendingStarts == 0 }) clearForeground()
-            stopSelfResult(startId)
-            return
-        }
+    private fun startEngine(args: Array<String>?, startId: Int, counted: Boolean = true) {
+        if (counted) pendingStartRequests.decrementAndGet()
         if (destroyed) {
             stopSelfResult(startId)
             return
         }
-        stopping = false
+        if (args.isNullOrEmpty()) {
+            AppLog.e(TAG, "ByeByeDPI engine received an empty argument list")
+            if (worker == null && !hasPendingStart()) {
+                if (stopSelfResult(latestStartId)) clearForeground()
+            }
+            return
+        }
+        val current = worker
+        if (current != null) {
+            if (current.isAlive && !stopWorker(current)) {
+                pendingStart = PendingStart(args, startId)
+                AppLog.w(TAG, "ByeByeDPI engine is busy; start queued")
+                return
+            }
+            worker = null
+            workerGeneration++
+        }
+        pendingStart = null
+        val generation = ++workerGeneration
         ByeDpiEngine.setLogSink { priority, tag, message ->
             sendBroadcast(
                 Intent(ACTION_LOG)
@@ -105,61 +110,64 @@ class ByeDpiEngineService : Service() {
                 AppLog.e(TAG, "ByeByeDPI native engine crashed", error)
                 -1
             }
-            AppLog.i(TAG, "ByeByeDPI proxy exited with code $result")
-            val shouldStop = synchronized(workerLock) {
-                worker = null
-                !destroyed && !stopping && pendingStarts == 0
-            }
-            if (shouldStop) {
-                clearForeground()
-                stopSelf()
-            }
+            postControl { handleWorkerExit(generation, result) }
         }, "ByeDPI-proxy").apply { isDaemon = true }
-        synchronized(workerLock) {
-            if (destroyed) {
-                ByeDpiEngine.setLogSink(null)
-                stopSelfResult(startId)
-                return
-            }
-            worker = thread
-            thread.start()
+        worker = thread
+        thread.start()
+    }
+
+    private fun handleWorkerExit(generation: Long, result: Int) {
+        if (generation != workerGeneration) return
+        worker = null
+        AppLog.i(TAG, "ByeByeDPI proxy exited with code $result")
+        if (destroyed) return
+        val queued = pendingStart
+        if (queued != null) {
+            pendingStart = null
+            startEngine(queued.args, queued.startId, counted = false)
+            return
+        }
+        if (!hasPendingStart() && stopSelfResult(latestStartId)) clearForeground()
+    }
+
+    private fun hasPendingStart(): Boolean =
+        pendingStartRequests.get() > 0 || pendingStart != null
+
+    private fun stopEngine(startId: Int) {
+        pendingStart = null
+        val current = worker
+        if (current == null) {
+            if (!hasPendingStart() && stopSelfResult(startId)) clearForeground()
+            return
+        }
+        val stopped = stopWorker(current)
+        if (stopped) {
+            worker = null
+            workerGeneration++
+            if (!hasPendingStart() && stopSelfResult(startId)) clearForeground()
+        } else {
+            AppLog.e(TAG, "ByeByeDPI worker is still running after stop timeout")
         }
     }
 
-    private fun stopEngine(startId: Int) {
-        if (stopping) {
-            stopSelfResult(startId)
-            return
-        }
-        stopping = true
-        if (synchronized(workerLock) { pendingStarts == 0 }) clearForeground()
-        val runningWorker = worker
-        if (runningWorker == null) {
-            stopSelfResult(startId)
-            return
-        }
-        runCatching { ByeDpiEngine.stopProxy() }
-            .onFailure { AppLog.w(TAG, "Failed to signal ByeByeDPI shutdown", it) }
-        try {
-            runningWorker.join(STOP_JOIN_TIMEOUT_MS)
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-        }
-        if (runningWorker.isAlive) {
-            AppLog.w(TAG, "ByeByeDPI не остановился за $STOP_JOIN_TIMEOUT_MS мс, повторяю сигнал")
-            runCatching { ByeDpiEngine.stopProxy() }
-                .onFailure { AppLog.w(TAG, "Повторный сигнал остановки не отправлен", it) }
+    private fun stopWorker(thread: Thread): Boolean {
+        repeat(STOP_ATTEMPTS) { attempt ->
+            if (!thread.isAlive) return true
+            val status = runCatching { ByeDpiEngine.stopProxy() }
+                .onFailure { AppLog.w(TAG, "Failed to signal ByeByeDPI shutdown", it) }
+                .getOrElse { -1 }
+            if (status != 0) {
+                AppLog.w(TAG, "ByeByeDPI stop attempt ${attempt + 1} returned $status")
+            }
             try {
-                runningWorker.join(STOP_JOIN_TIMEOUT_MS * 2)
+                thread.join(STOP_JOIN_TIMEOUT_MS)
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
+                return !thread.isAlive
             }
+            if (!thread.isAlive) return true
         }
-        if (runningWorker.isAlive) {
-            AppLog.e(TAG, "ByeByeDPI не завершился после повторного сигнала")
-        }
-        synchronized(workerLock) { worker = null }
-        stopSelfResult(startId)
+        return !thread.isAlive
     }
 
     private fun enterForeground() {
@@ -181,16 +189,24 @@ class ByeDpiEngineService : Service() {
     }
 
     override fun onDestroy() {
+        destroyed = true
         clearForeground()
         runCatching { ByeDpiEngine.setLogSink(null) }
-        synchronized(workerLock) {
-            destroyed = true
-            if (!stopping && worker?.isAlive == true) {
-                stopping = true
-                runCatching { ByeDpiEngine.stopProxy() }
+        if (!postControl {
+                pendingStart = null
+                val current = worker
+                if (current != null) {
+                    if (stopWorker(current)) worker = null
+                    workerGeneration++
+                }
+            }
+        ) {
+            Thread { runCatching { ByeDpiEngine.stopProxy() } }.apply {
+                isDaemon = true
+                start()
             }
         }
-        control.shutdownNow()
+        control.shutdown()
         super.onDestroy()
     }
 }

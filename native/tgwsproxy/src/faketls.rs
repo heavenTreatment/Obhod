@@ -6,7 +6,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadHalf, WriteHalf};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadHalf};
 use tokio::net::TcpStream;
 
 pub const TLS_RECORD_HANDSHAKE: u8 = 0x16;
@@ -279,30 +279,92 @@ impl AsyncRead for TlsRecordReader {
     }
 }
 
-struct TlsRecordWriter {
-    inner: WriteHalf<TcpStream>,
+struct TlsRecordWriter<W> {
+    inner: W,
+    pending: Vec<u8>,
+    pending_pos: usize,
+    pending_plain: usize,
 }
 
-impl TlsRecordWriter {
-    fn new(inner: WriteHalf<TcpStream>) -> Self {
-        TlsRecordWriter { inner }
+impl<W> TlsRecordWriter<W> {
+    fn new(inner: W) -> Self {
+        TlsRecordWriter {
+            inner,
+            pending: Vec::new(),
+            pending_pos: 0,
+            pending_plain: 0,
+        }
     }
 }
 
-impl AsyncWrite for TlsRecordWriter {
+impl<W: AsyncWrite + Unpin> TlsRecordWriter<W> {
+    fn poll_drain_pending(
+        &mut self,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        while self.pending_pos < self.pending.len() {
+            match Pin::new(&mut self.inner).poll_write(cx, &self.pending[self.pending_pos..]) {
+                std::task::Poll::Pending => return std::task::Poll::Pending,
+                std::task::Poll::Ready(Ok(0)) => {
+                    return std::task::Poll::Ready(Err(std::io::Error::new(
+                        std::io::ErrorKind::WriteZero,
+                        "failed to write TLS record",
+                    )));
+                }
+                std::task::Poll::Ready(Ok(n)) => {
+                    self.pending_pos += n;
+                }
+                std::task::Poll::Ready(Err(e)) => return std::task::Poll::Ready(Err(e)),
+            }
+        }
+        self.pending.clear();
+        self.pending_pos = 0;
+        std::task::Poll::Ready(Ok(()))
+    }
+}
+
+impl<W: AsyncWrite + Unpin> AsyncWrite for TlsRecordWriter<W> {
     fn poll_write(
         self: std::pin::Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
         buf: &[u8],
     ) -> std::task::Poll<std::io::Result<usize>> {
         let this = self.get_mut();
-        let wrapped = wrap_tls_record(buf);
-        match Pin::new(&mut this.inner).poll_write(cx, &wrapped) {
-            std::task::Poll::Pending => std::task::Poll::Pending,
-            std::task::Poll::Ready(Ok(n)) => {
-                std::task::Poll::Ready(Ok(if n >= buf.len() { buf.len() } else { n }))
+        if !this.pending.is_empty() {
+            match this.poll_drain_pending(cx) {
+                std::task::Poll::Pending => return std::task::Poll::Pending,
+                std::task::Poll::Ready(Err(e)) => {
+                    this.pending.clear();
+                    this.pending_pos = 0;
+                    this.pending_plain = 0;
+                    return std::task::Poll::Ready(Err(e));
+                }
+                std::task::Poll::Ready(Ok(())) => {
+                    let accepted = this.pending_plain.min(buf.len());
+                    this.pending_plain = 0;
+                    return std::task::Poll::Ready(Ok(accepted));
+                }
             }
-            std::task::Poll::Ready(Err(e)) => std::task::Poll::Ready(Err(e)),
+        }
+        if buf.is_empty() {
+            return std::task::Poll::Ready(Ok(0));
+        }
+        let chunk_len = std::cmp::min(buf.len(), TLS_APPDATA_MAX);
+        this.pending = wrap_tls_record(&buf[..chunk_len]);
+        this.pending_pos = 0;
+        this.pending_plain = chunk_len;
+        match this.poll_drain_pending(cx) {
+            std::task::Poll::Pending => std::task::Poll::Pending,
+            std::task::Poll::Ready(Ok(())) => {
+                this.pending_plain = 0;
+                std::task::Poll::Ready(Ok(chunk_len))
+            }
+            std::task::Poll::Ready(Err(e)) => {
+                this.pending.clear();
+                this.pending_pos = 0;
+                this.pending_plain = 0;
+                std::task::Poll::Ready(Err(e))
+            }
         }
     }
 
@@ -310,14 +372,30 @@ impl AsyncWrite for TlsRecordWriter {
         self: std::pin::Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
     ) -> std::task::Poll<std::io::Result<()>> {
-        Pin::new(&mut self.get_mut().inner).poll_flush(cx)
+        let this = self.get_mut();
+        if !this.pending.is_empty() {
+            match this.poll_drain_pending(cx) {
+                std::task::Poll::Pending => return std::task::Poll::Pending,
+                std::task::Poll::Ready(Err(e)) => return std::task::Poll::Ready(Err(e)),
+                std::task::Poll::Ready(Ok(())) => {}
+            }
+        }
+        Pin::new(&mut this.inner).poll_flush(cx)
     }
 
     fn poll_shutdown(
         self: std::pin::Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
     ) -> std::task::Poll<std::io::Result<()>> {
-        Pin::new(&mut self.get_mut().inner).poll_shutdown(cx)
+        let this = self.get_mut();
+        if !this.pending.is_empty() {
+            match this.poll_drain_pending(cx) {
+                std::task::Poll::Pending => return std::task::Poll::Pending,
+                std::task::Poll::Ready(Err(e)) => return std::task::Poll::Ready(Err(e)),
+                std::task::Poll::Ready(Ok(())) => {}
+            }
+        }
+        Pin::new(&mut this.inner).poll_shutdown(cx)
     }
 }
 
@@ -423,4 +501,28 @@ async fn proxy_to_masking_domain(conn: TcpStream, initial: Vec<u8>, domain: &str
     });
 
     let _ = tokio::join!(up, down);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn tls_record_writer_handles_partial_writes() {
+        let (writer_side, mut reader_side) = tokio::io::duplex(13);
+        let plaintext: Vec<u8> = (0..20_000).map(|i| (i % 251) as u8).collect();
+        let expected = wrap_tls_record(&plaintext);
+        let input = plaintext.clone();
+        let writer_task = tokio::spawn(async move {
+            let mut writer = TlsRecordWriter::new(writer_side);
+            writer.write_all(&input).await.unwrap();
+            writer.flush().await.unwrap();
+            writer.shutdown().await.unwrap();
+        });
+        let mut output = Vec::new();
+        reader_side.read_to_end(&mut output).await.unwrap();
+        writer_task.await.unwrap();
+        assert_eq!(output, expected);
+        assert!(output.len() > plaintext.len());
+    }
 }

@@ -4,9 +4,8 @@ use crate::ldebug;
 use base64::Engine;
 use byteorder::{BigEndian, ByteOrder};
 use rand::RngCore;
-use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::{ClientConfig, DigitallySignedStruct, SignatureScheme};
-use rustls_pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::{ClientConfig, RootCertStore};
+use rustls_pki_types::ServerName;
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,62 +26,13 @@ pub const OP_PONG: u8 = 0xA;
 pub const MAX_MESSAGE_LEN: u64 = 16 * 1024 * 1024;
 const MAX_FRAME_PAYLOAD: u64 = 16 * 1024 * 1024;
 
-// tls config
-#[derive(Debug)]
-struct NoVerify;
-
-impl ServerCertVerifier for NoVerify {
-    fn verify_server_cert(
-        &self,
-        _end_entity: &CertificateDer<'_>,
-        _intermediates: &[CertificateDer<'_>],
-        _server_name: &ServerName<'_>,
-        _ocsp_response: &[u8],
-        _now: UnixTime,
-    ) -> Result<ServerCertVerified, rustls::Error> {
-        Ok(ServerCertVerified::assertion())
-    }
-
-    fn verify_tls12_signature(
-        &self,
-        _message: &[u8],
-        _cert: &CertificateDer<'_>,
-        _dss: &DigitallySignedStruct,
-    ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        Ok(HandshakeSignatureValid::assertion())
-    }
-
-    fn verify_tls13_signature(
-        &self,
-        _message: &[u8],
-        _cert: &CertificateDer<'_>,
-        _dss: &DigitallySignedStruct,
-    ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        Ok(HandshakeSignatureValid::assertion())
-    }
-
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        vec![
-            SignatureScheme::RSA_PKCS1_SHA256,
-            SignatureScheme::RSA_PKCS1_SHA384,
-            SignatureScheme::RSA_PKCS1_SHA512,
-            SignatureScheme::ECDSA_NISTP256_SHA256,
-            SignatureScheme::ECDSA_NISTP384_SHA384,
-            SignatureScheme::ECDSA_NISTP521_SHA512,
-            SignatureScheme::RSA_PSS_SHA256,
-            SignatureScheme::RSA_PSS_SHA384,
-            SignatureScheme::RSA_PSS_SHA512,
-            SignatureScheme::ED25519,
-        ]
-    }
-}
-
 use once_cell::sync::Lazy;
 
 static TLS_CONFIG: Lazy<Arc<ClientConfig>> = Lazy::new(|| {
+    let mut roots = RootCertStore::empty();
+    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     let mut cfg = ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(NoVerify))
+        .with_root_certificates(roots)
         .with_no_client_auth();
     cfg.resumption = rustls::client::Resumption::in_memory_sessions(100);
     Arc::new(cfg)
@@ -567,15 +517,9 @@ pub fn ws_handshake_timeout(total: Duration) -> Duration {
     }
 }
 
-fn server_name(domain: &str) -> ServerName<'static> {
-    ServerName::try_from(domain.to_string()).unwrap_or_else(|_| {
-        ServerName::IpAddress(
-            "127.0.0.1"
-                .parse::<IpAddr>()
-                .expect("loopback address is valid")
-                .into(),
-        )
-    })
+fn server_name(domain: &str) -> Result<ServerName<'static>, WsError> {
+    ServerName::try_from(domain.to_string())
+        .map_err(|_| WsError::Other(format!("invalid server name: {}", domain)))
 }
 
 fn ws_http_request(path: &str, domain: &str) -> String {
@@ -776,7 +720,7 @@ pub async fn ws_connect_once_full(
         TLS_CONFIG.clone()
     };
     let connector = TlsConnector::from(cfg);
-    let sni_server = server_name(sni_name);
+    let sni_server = server_name(sni_name)?;
 
     let handshake_timeout = ws_handshake_timeout(timeout);
     let tls_conn = match tokio::time::timeout(
@@ -904,5 +848,60 @@ pub async fn connect_fronted(ip: &str, domain: &str, path: &str) -> Option<RawWe
             Some(ws)
         }
         Err(_) => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn server_name_rejects_invalid_names() {
+        assert!(server_name("example.com").is_ok());
+        assert!(server_name("127.0.0.1").is_ok());
+        assert!(server_name("bad name").is_err());
+        assert!(server_name("").is_err());
+    }
+
+    #[test]
+    fn tls_config_has_system_roots() {
+        let mut roots = RootCertStore::empty();
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        assert!(roots.len() > 10);
+    }
+
+    const SELF_SIGNED_CERT_DER: &str = "308202fe308201e6a003020102021442b8e776dffd9f5da7fbca905496bc37b4241efb300d06092a864886f70d01010b050030143112301006035504030c096c6f63616c686f7374301e170d3236313232303137343133315a170d3336313231373137343133315a30143112301006035504030c096c6f63616c686f737430820122300d06092a864886f70d01010105000382010f003082010a0282010100da7986ba1d452d8d687c8f15f2682184e2293e9d075a8190c1b22e894e40a37f35f69bf58e2dd74bfee837e6a5fb495e7ff4975254474468e3d2c511e026010cdefaf5593ca97cfd3cd2914839260042c7f7b2d6ab80a3b5200a57727fc860359303075f5a9fd4c4633ae878854fadfdf3b6a6e13bd3fc6716b914942699747d2d1507f3f9de88630b13909b17a7c6fc6fd980383c77bb002c0bd5f5e6bd808248dce277809ad28ff28101ca73e10cc774c4bc7e3f55f8b7fe8c33e64cc4874860b0d6af1265b46ac4074fa45553a0372b3d6d043869d6e03d3ced124ad0107c44f425629e9691cda47655fcfea66a5850ce75514149815e08147656f4745ff30203010001a3483046301d0603551d0e04160414340d93616c98b73631fa24783dcb3dd2ee403468300f0603551d130101ff040530030101ff30140603551d11040d300b82096c6f63616c686f7374300d06092a864886f70d01010b0500038201010091bd7798670b082237b0e5fff48c6db98df74a6e4f77787c2e46c6f08c3bf60756a84d2fc3bcbb5038428ec01c37587e471013a2c3e721f176a15d94393aa77bc245d1ea38bfeb8e18a6a307d24232142c1e373e859276664c45cf11ab3dafb426b33aecc533c72b5694988921c8e356934e64f73e208953bc76499d341adf0e05473369054dc036c4a6b1cb6c6273b4b1a22248dedd3a814b5ebc61c2d2a19317b80be37a746b5725c1b4f055164a5ec19a3264068f81315148e2fd8179aaea7d297e3e58873ce612f55872297313a57b63b941937e6803a48c98fca6a9d668f98ebb9f1efc07f2b13c28d9320fb90dee0b037918e682a29897166b849ddfc3";
+    const SELF_SIGNED_KEY_DER: &str = "308204bd020100300d06092a864886f70d0101010500048204a7308204a30201000282010100da7986ba1d452d8d687c8f15f2682184e2293e9d075a8190c1b22e894e40a37f35f69bf58e2dd74bfee837e6a5fb495e7ff4975254474468e3d2c511e026010cdefaf5593ca97cfd3cd2914839260042c7f7b2d6ab80a3b5200a57727fc860359303075f5a9fd4c4633ae878854fadfdf3b6a6e13bd3fc6716b914942699747d2d1507f3f9de88630b13909b17a7c6fc6fd980383c77bb002c0bd5f5e6bd808248dce277809ad28ff28101ca73e10cc774c4bc7e3f55f8b7fe8c33e64cc4874860b0d6af1265b46ac4074fa45553a0372b3d6d043869d6e03d3ced124ad0107c44f425629e9691cda47655fcfea66a5850ce75514149815e08147656f4745ff302030100010282010002dfb1eeec1612a76508882104d9103cf42bc76edaed6859540aefc3a152867d301a75d84c6969d03c073a634d62597537fb3d07306d546b89a681c0b0ccc3bfc5aa3fdb866e4099dbe1e332585eabf4598008d4b2c6f93297855fe019e933eb59a2107eb0d22067b77eb9171d54a9ea9b0b4e3e83822b6b252871f37ef10ed01e7ced9421d37b2c711bf9fad3b423feded257da23faf14310b600ddd020bf42edfdfc30471eb21b2c82830d1bf94412e76b3dd4dd868c6267a39f47aaef112891ab8ff2b0323ef1e15f1fd15bc995e38d7b2874296cb10b32516c524774780090767653c7fc4722ee3026313df05067b84b4b7309e43a8cbe402366e0afe8e502818100f4acecce222762e99c3a1bcea323f85e73c35d77ffc8fbda7eafdb736ed543de4c17fe39d9ce99668b80d13363176a8e13b5fc1d446463d5eaa305e4c426fd2af03afb719b15552502fb9448ffacc943c327c8ec0255ce5ded84c48005e3ca91f286ee1809be8fee2a5d9025821860852237bfee8730d69f47a38a7c9b399af702818100e4962847efb6d979c5f244af9de86ac59e90d596bbd7611d69acb50df4bd4ba5ed5a4032e96e3604ccacdfe892ced66ad331f90b8a76d63fcdc72e42607fa5803aa68b38551e9c5dbc2a740c9bf10c5cc7e5b8ffb4b0a56be92b5653ee8a4f7e37d1d76844f1b8c2579acaa5898a6fb6d91a40b57f9f3fd3b4479eb3d2d007e50281800ce5283ddcf2f27599743e8eef6e2fe2da7b0b6c0da10c1501e446ce98a2c8c6e87fc3384d5064295164e2a1b0b1453e63af8db00530bd4a42e980a003ee821d4737f4949235d79cf1c14c99645038f3474fcb7914ce6ce7ea62baf07c5efb08221e166251f12728c836d22807e93cfd0746a4e8ef5b1594a373ed129023c315028180658b12bfca0c2715c24a3a1aed81c6949d38e7b8fb1ed56454824537bae5b04a3863242bb9a89cd48afbacc7cb17990681652ca5e4cf9fa35e4d420e78819bca97c34e0b2b3cdae784e433033aeedcb80690d51aba70d23b5aac46c0283246d7e20214b79c10e92b63f13e5e44f83b62359544f39b8ae9b6a8da3bf4d40c57c502818100a39f1b73afc8d91c64686b89948bef7f1ae8fbfe2fef142d3bd50391bc04afa6f7b0b5729f55430771dc07c38c46865c7fcc15c24617d86b6024a5e45634b43168a109caa3f9f3cfdfb7f169bdac3c473f072984dd4ce5d48d4f696ebd82c825f4801873572196deab34cd8af51acc504d3d4a1dc59fbb5fdbe8e40ccdd5497c";
+
+    #[tokio::test]
+    async fn tls_rejects_self_signed_certificate() {
+        use rustls::ServerConfig;
+        use rustls_pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+        use tokio::net::TcpListener;
+        use tokio_rustls::TlsAcceptor;
+
+        let cert_der = hex::decode(SELF_SIGNED_CERT_DER).unwrap();
+        let key_der = hex::decode(SELF_SIGNED_KEY_DER).unwrap();
+        let server_cfg = ServerConfig::builder()
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![CertificateDer::from(cert_der)],
+                PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key_der)),
+            )
+            .unwrap();
+        let acceptor = TlsAcceptor::from(Arc::new(server_cfg));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let _ = acceptor.accept(stream).await;
+        });
+        let stream = TcpStream::connect(addr).await.unwrap();
+        let connector = TlsConnector::from(TLS_CONFIG.clone());
+        let result = connector
+            .connect(server_name("localhost").unwrap(), stream)
+            .await;
+        assert!(result.is_err());
+        let _ = tokio::time::timeout(Duration::from_secs(2), server).await;
     }
 }

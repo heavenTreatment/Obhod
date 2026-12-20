@@ -878,18 +878,26 @@ private fun SettingsSection(
     var showAutostartHelp by rememberSaveable { mutableStateOf(false) }
 
     val requestAddQuickTile = {
-        runCatching {
-            context.getSystemService(StatusBarManager::class.java)
-                ?.requestAddTileService(
-                    ComponentName(context, ObhodTileService::class.java),
-                    "Обход",
-                    android.graphics.drawable.Icon.createWithResource(
-                        context,
-                        R.drawable.ic_shield
-                    ),
-                    context.mainExecutor
-                ) { _ -> }
-        }.onFailure {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching {
+                context.getSystemService(StatusBarManager::class.java)
+                    ?.requestAddTileService(
+                        ComponentName(context, ObhodTileService::class.java),
+                        "Обход",
+                        android.graphics.drawable.Icon.createWithResource(
+                            context,
+                            R.drawable.ic_shield
+                        ),
+                        context.mainExecutor
+                    ) { _ -> }
+            }.onFailure {
+                Toast.makeText(
+                    context,
+                    "Добавьте плитку \"Обход\" вручную в настройках шторки",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        } else {
             Toast.makeText(
                 context,
                 "Добавьте плитку \"Обход\" вручную в настройках шторки",

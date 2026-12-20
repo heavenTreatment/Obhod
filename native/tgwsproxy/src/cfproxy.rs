@@ -2,12 +2,29 @@ use crate::config::*;
 use crate::ws::{is_http_status_error, ws_connect_once, RawWebSocket, WsError};
 use crate::{ldebug, lerror, linfo, lwarn};
 use serde::Deserialize;
+use std::io::Read as _;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
 
 use once_cell::sync::Lazy;
 static CFPROXY_SEM: Lazy<Semaphore> = Lazy::new(|| Semaphore::new(CFPROXY_GLOBAL_PARALLEL));
+
+const CF_DOMAINS_MAX_BYTES: u64 = 512 * 1024;
+const CF_DOMAINS_MAX_LINES: usize = 4096;
+const CF_DOMAINS_MAX_LINE_LEN: usize = 253;
+
+fn parse_cf_domain_text(data: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in data.lines().take(CF_DOMAINS_MAX_LINES) {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') || line.len() > CF_DOMAINS_MAX_LINE_LEN {
+            continue;
+        }
+        out.push(line.to_string());
+    }
+    out
+}
 
 // domain decoder
 pub fn decode_cf_domain(s: &str) -> String {
@@ -212,11 +229,26 @@ fn load_cfproxy_domains_from_cache() -> Vec<String> {
         Some(p) => p,
         None => return Vec::new(),
     };
-    let data = match std::fs::read_to_string(&path) {
-        Ok(d) => d,
+    let file = match std::fs::File::open(&path) {
+        Ok(f) => f,
         Err(_) => return Vec::new(),
     };
-    let list: Vec<String> = data.split('\n').map(|s| s.to_string()).collect();
+    let meta = match file.metadata() {
+        Ok(m) => m,
+        Err(_) => return Vec::new(),
+    };
+    if !meta.is_file() || meta.len() > CF_DOMAINS_MAX_BYTES {
+        return Vec::new();
+    }
+    let mut data = String::new();
+    let limit = CF_DOMAINS_MAX_BYTES + 1;
+    if file.take(limit).read_to_string(&mut data).is_err() {
+        return Vec::new();
+    }
+    if data.len() as u64 > CF_DOMAINS_MAX_BYTES {
+        return Vec::new();
+    }
+    let list = parse_cf_domain_text(&data);
     merge_cfproxy_domains(&[list])
 }
 
@@ -322,6 +354,7 @@ pub async fn try_refresh_cfproxy_domains() -> bool {
 
     let client = match reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
         .build()
     {
         Ok(c) => c,
@@ -334,7 +367,7 @@ pub async fn try_refresh_cfproxy_domains() -> bool {
         (0..7).map(|_| rng.gen_range(b'a'..=b'z') as char).collect()
     };
     let url = format!("{}?{}", CFPROXY_DOMAINS_URL, nonce);
-    let resp = match client
+    let mut resp = match client
         .get(&url)
         .header("User-Agent", "tg-ws-proxy")
         .send()
@@ -350,22 +383,38 @@ pub async fn try_refresh_cfproxy_domains() -> bool {
         ldebug!(" CF: GitHub вернул {}", resp.status().as_u16());
         return false;
     }
-    let body = match resp.text().await {
+    if let Some(length) = resp.content_length() {
+        if length > CF_DOMAINS_MAX_BYTES {
+            ldebug!(" CF: слишком большой список доменов: {} байт", length);
+            return false;
+        }
+    }
+    let mut body_bytes = Vec::new();
+    loop {
+        match resp.chunk().await {
+            Ok(Some(chunk)) => {
+                if body_bytes.len() as u64 + chunk.len() as u64 > CF_DOMAINS_MAX_BYTES {
+                    ldebug!(" CF: ответ со списком доменов превысил лимит");
+                    return false;
+                }
+                body_bytes.extend_from_slice(&chunk);
+            }
+            Ok(None) => break,
+            Err(e) => {
+                ldebug!(" CF: список доменов прочитать не удалось: {}", e);
+                return false;
+            }
+        }
+    }
+    let body = match String::from_utf8(body_bytes) {
         Ok(b) => b,
-        Err(e) => {
-            ldebug!(" CF: список доменов прочитать не удалось: {}", e);
+        Err(_) => {
+            ldebug!(" CF: список доменов содержит некорректный UTF-8");
             return false;
         }
     };
 
-    let mut fetched_raw = Vec::new();
-    for line in body.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        fetched_raw.push(line.to_string());
-    }
+    let fetched_raw = parse_cf_domain_text(&body);
 
     let decoded: Vec<String> = fetched_raw.iter().map(|d| normalize_cf_domain(d)).collect();
     let pool = normalize_domain_pool(&decoded);
@@ -598,5 +647,35 @@ pub fn log_cf_conn_error(msg: &str, err: &WsError) {
         lwarn!("{}", msg);
     } else {
         lerror!("{}", msg);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_domain_lines_with_limits() {
+        let long = "a".repeat(CF_DOMAINS_MAX_LINE_LEN + 1);
+        let parsed = parse_cf_domain_text(&format!("# comment\n\n  Example.COM  \r\n{}\nexample.net\n", long));
+        assert_eq!(parsed, vec!["Example.COM".to_string(), "example.net".to_string()]);
+        let mut input = String::new();
+        for i in 0..(CF_DOMAINS_MAX_LINES + 50) {
+            input.push_str(&format!("d{}.example.com\n", i));
+        }
+        let parsed = parse_cf_domain_text(&input);
+        assert_eq!(parsed.len(), CF_DOMAINS_MAX_LINES);
+        assert!(parsed.iter().all(|line| line.len() <= CF_DOMAINS_MAX_LINE_LEN));
+    }
+
+    #[test]
+    fn merged_domains_drop_invalid_entries() {
+        let parsed = parse_cf_domain_text(&format!(
+            "{}\n{}\n",
+            "a".repeat(CF_DOMAINS_MAX_LINE_LEN + 1),
+            "example.com"
+        ));
+        let merged = merge_cfproxy_domains(&[parsed]);
+        assert!(merged.iter().all(|d| crate::config::is_valid_domain(d)));
     }
 }

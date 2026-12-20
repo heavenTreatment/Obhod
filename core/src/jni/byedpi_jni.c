@@ -1,4 +1,5 @@
 #include <android/log.h>
+#include <errno.h>
 #include <jni.h>
 #include <pthread.h>
 #include <stdarg.h>
@@ -15,12 +16,12 @@ extern int main(int argc, char **argv);
 extern int server_fd;
 
 static pthread_mutex_t proxy_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t proxy_done = PTHREAD_COND_INITIALIZER;
 static pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
 static JavaVM *java_vm;
 static jobject log_sink;
 static jmethodID log_method;
 static atomic_int stop_requested;
-static unsigned int start_generation;
 static int proxy_running;
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
@@ -168,6 +169,16 @@ Java_com_heaventreat_obhod_proxy_ByeDpiEngine_setLogSink(
     if (old_sink != NULL) (*env)->DeleteGlobalRef(env, old_sink);
 }
 
+static int take_server_fd_locked(void) {
+    int fd = __atomic_load_n(&server_fd, __ATOMIC_ACQUIRE);
+    if (fd < 0) return -1;
+    if (__atomic_compare_exchange_n(&server_fd, &fd, -1, 0,
+                                    __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        return fd;
+    }
+    return -1;
+}
+
 JNIEXPORT jint JNICALL
 Java_com_heaventreat_obhod_proxy_ByeDpiEngine_startProxy(
     JNIEnv *env, jclass clazz, jobjectArray java_args) {
@@ -195,14 +206,13 @@ Java_com_heaventreat_obhod_proxy_ByeDpiEngine_startProxy(
     }
 
     pthread_mutex_lock(&proxy_mutex);
-    if (proxy_running || atomic_load(&stop_requested)) {
-        atomic_store(&stop_requested, 0);
+    if (proxy_running) {
         pthread_mutex_unlock(&proxy_mutex);
-        goto cleanup;
+        goto cleanup_busy;
     }
+    atomic_store(&stop_requested, 0);
     proxy_running = 1;
     __atomic_store_n(&server_fd, -1, __ATOMIC_RELEASE);
-    ++start_generation;
     pthread_mutex_unlock(&proxy_mutex);
 
     const int result = main((int) argc, argv);
@@ -213,9 +223,14 @@ Java_com_heaventreat_obhod_proxy_ByeDpiEngine_startProxy(
     proxy_running = 0;
     __atomic_store_n(&server_fd, -1, __ATOMIC_RELEASE);
     atomic_store(&stop_requested, 0);
-    ++start_generation;
+    pthread_cond_broadcast(&proxy_done);
     pthread_mutex_unlock(&proxy_mutex);
     return result;
+
+cleanup_busy:
+    for (jsize index = 0; index < argc; ++index) free(argv[index]);
+    free(argv);
+    return -2;
 
 cleanup:
     for (jsize index = 0; index < argc; ++index) free(argv[index]);
@@ -223,27 +238,64 @@ cleanup:
     return -1;
 }
 
-JNIEXPORT void JNICALL
+JNIEXPORT jint JNICALL
 Java_com_heaventreat_obhod_proxy_ByeDpiEngine_stopProxy(JNIEnv *env, jclass clazz) {
     (void) env;
     (void) clazz;
-    struct timespec pause = {0, 5 * 1000 * 1000};
-    for (int attempt = 0; attempt < 2000; ++attempt) {
-        pthread_mutex_lock(&proxy_mutex);
+    struct timespec deadline;
+    clock_gettime(CLOCK_REALTIME, &deadline);
+    deadline.tv_sec += 2;
+
+    pthread_mutex_lock(&proxy_mutex);
+    if (!proxy_running) {
+        pthread_mutex_unlock(&proxy_mutex);
+        return 0;
+    }
+    atomic_store(&stop_requested, 1);
+    int fd = take_server_fd_locked();
+    pthread_mutex_unlock(&proxy_mutex);
+    if (fd >= 0) shutdown(fd, SHUT_RDWR);
+
+    pthread_mutex_lock(&proxy_mutex);
+    for (;;) {
         if (!proxy_running) {
             pthread_mutex_unlock(&proxy_mutex);
-            return;
+            return 0;
         }
-        atomic_store(&stop_requested, 1);
-        int fd = __atomic_load_n(&server_fd, __ATOMIC_ACQUIRE);
-        if (fd >= 0 && __atomic_compare_exchange_n(&server_fd, &fd, -1, 0,
-                                                   __ATOMIC_ACQ_REL,
-                                                   __ATOMIC_ACQUIRE)) {
+        if (atomic_load(&stop_requested) == 0) atomic_store(&stop_requested, 1);
+        fd = take_server_fd_locked();
+        if (fd >= 0) {
             pthread_mutex_unlock(&proxy_mutex);
             shutdown(fd, SHUT_RDWR);
-        } else {
-            pthread_mutex_unlock(&proxy_mutex);
+            pthread_mutex_lock(&proxy_mutex);
+            continue;
         }
-        nanosleep(&pause, NULL);
+        struct timespec now;
+        clock_gettime(CLOCK_REALTIME, &now);
+        if (now.tv_sec > deadline.tv_sec ||
+                (now.tv_sec == deadline.tv_sec && now.tv_nsec >= deadline.tv_nsec)) {
+            pthread_mutex_unlock(&proxy_mutex);
+            return -1;
+        }
+        struct timespec slice = now;
+        slice.tv_nsec += 10 * 1000 * 1000;
+        if (slice.tv_nsec >= 1000 * 1000 * 1000) {
+            slice.tv_sec += 1;
+            slice.tv_nsec -= 1000 * 1000 * 1000;
+        }
+        if (slice.tv_sec > deadline.tv_sec ||
+                (slice.tv_sec == deadline.tv_sec && slice.tv_nsec > deadline.tv_nsec)) {
+            slice = deadline;
+        }
+        const int rc = pthread_cond_timedwait(&proxy_done, &proxy_mutex, &slice);
+        if (rc == ETIMEDOUT && slice.tv_sec == deadline.tv_sec &&
+                slice.tv_nsec == deadline.tv_nsec) {
+            if (!proxy_running) {
+                pthread_mutex_unlock(&proxy_mutex);
+                return 0;
+            }
+            pthread_mutex_unlock(&proxy_mutex);
+            return -1;
+        }
     }
 }

@@ -64,6 +64,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingUpdateForPermission: AppUpdate? = null
     private var showEnableConfirmation by mutableStateOf(false)
     private var enableConfirmationCached by mutableStateOf(false)
+    private var showRootInstallConfirmation by mutableStateOf(false)
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -201,6 +202,13 @@ class MainActivity : AppCompatActivity() {
                     onEnableConfirmationAccepted = {
                         showEnableConfirmation = false
                         requestVpnAndStart()
+                    },
+                    showRootInstallConfirmation = showRootInstallConfirmation,
+                    rootInstallSummary = NzapretManager.TRUSTED_RELEASE_SUMMARY,
+                    onRootInstallDismissed = { showRootInstallConfirmation = false },
+                    onRootInstallAccepted = {
+                        showRootInstallConfirmation = false
+                        installTrustedRootModule()
                     },
                     showTacticHelp = needsTacticHelp,
                     onTacticHelpAccepted = ::acceptTacticHelp,
@@ -547,7 +555,25 @@ class MainActivity : AppCompatActivity() {
             enableConfirmationCached = ByeByeDpiManager.hasCachedSelection(this)
             showEnableConfirmation = true
         } else {
-            requestVpnAndStart()
+            lifecycleScope.launch {
+                val installed = withContext(Dispatchers.IO) {
+                    NzapretManager.isModuleInstalled()
+                }
+                if (installed) requestVpnAndStart()
+                else showRootInstallConfirmation = true
+            }
+        }
+    }
+
+    private fun installTrustedRootModule() {
+        autoSelectionStatus = "Установка nZAPRET…"
+        lifecycleScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                NzapretManager.installTrustedModule(applicationContext)
+            }
+            autoSelectionStatus = outcome.message
+            Toast.makeText(this@MainActivity, outcome.message, Toast.LENGTH_LONG).show()
+            refreshState()
         }
     }
 

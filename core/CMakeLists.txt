@@ -3,6 +3,10 @@ project(obhod_native C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
+set(HARDENING_COMPILE_FLAGS "-fstack-protector-strong -D_FORTIFY_SOURCE=2")
+set(HARDENING_LINK_FLAGS "-Wl,-z,relro,-z,now" "-Wl,-z,noexecstack")
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${HARDENING_COMPILE_FLAGS}")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${HARDENING_COMPILE_FLAGS}")
 
 set(HEV_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/hev-socks5-tunnel")
 if(NOT EXISTS "${HEV_DIR}/CMakeLists.txt" AND NOT EXISTS "${HEV_DIR}/Makefile")
@@ -71,6 +75,7 @@ add_dependencies(hev_socks5_tunnel_static hev_socks5_tunnel_ext)
 
 add_library(telegram_proxy SHARED src/jni/telegram_proxy_jni.c)
 target_link_libraries(telegram_proxy PRIVATE dl)
+target_link_options(telegram_proxy PRIVATE ${HARDENING_LINK_FLAGS})
 
 add_library(hev_tunnel SHARED src/jni/tun2socks_bridge.cpp)
 target_include_directories(hev_tunnel PRIVATE "${HEV_SRC_DIR}/src")
@@ -82,6 +87,7 @@ target_link_libraries(hev_tunnel PRIVATE
     "${HEV_TASK_LIB}"
     log android
 )
+target_link_options(hev_tunnel PRIVATE ${HARDENING_LINK_FLAGS})
 
 add_library(byedpi SHARED
     "${BYEDPI_DIR}/conev.c"
@@ -98,5 +104,6 @@ target_compile_definitions(byedpi PRIVATE ANDROID_APP)
 target_compile_options(byedpi PRIVATE -std=c99 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused)
 target_link_libraries(byedpi PRIVATE android log dl)
 target_link_options(byedpi PRIVATE "-Wl,--wrap=__android_log_print")
+target_link_options(byedpi PRIVATE ${HARDENING_LINK_FLAGS})
 
 

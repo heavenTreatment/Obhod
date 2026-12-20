@@ -11,7 +11,7 @@ public final class ByeDpiEngine {
 
     public static native void setLogSink(LogSink sink);
     public static native int startProxy(String[] args);
-    public static native void stopProxy();
+    public static native int stopProxy();
 
     private ByeDpiEngine() {}
 }

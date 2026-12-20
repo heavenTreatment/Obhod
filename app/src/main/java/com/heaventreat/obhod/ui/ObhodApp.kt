@@ -79,6 +79,10 @@ internal fun ObhodApp(
     enableConfirmationCached: Boolean,
     onEnableConfirmationDismissed: () -> Unit,
     onEnableConfirmationAccepted: () -> Unit,
+    showRootInstallConfirmation: Boolean,
+    rootInstallSummary: String,
+    onRootInstallDismissed: () -> Unit,
+    onRootInstallAccepted: () -> Unit,
     showTacticHelp: Boolean,
     onTacticHelpAccepted: () -> Unit,
     batteryOptimizationIgnored: Boolean,
@@ -243,10 +247,33 @@ internal fun ObhodApp(
                             }
                         )
                     }
+                    if (showRootInstallConfirmation) {
+                        AlertDialog(
+                            onDismissRequest = onRootInstallDismissed,
+                            title = { Text("Установить nZAPRET?") },
+                            text = {
+                                Text(
+                                    "Модуль будет скачан с GitHub и установлен через ksud.\n" +
+                                        rootInstallSummary
+                                )
+                            },
+                            dismissButton = {
+                                TextButton(onClick = onRootInstallDismissed) {
+                                    Text("Отмена")
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = onRootInstallAccepted) {
+                                    Text("Установить")
+                                }
+                            }
+                        )
+                    }
                     if (availableUpdate != null &&
                         !showHelp &&
                         !showProxyDialog &&
-                        !showEnableConfirmation
+                        !showEnableConfirmation &&
+                        !showRootInstallConfirmation
                     ) {
                         UpdatePromptDialog(
                             update = availableUpdate,
