@@ -51,7 +51,7 @@ ExternalProject_Add(
         "PP=${HEV_CC}"
         "AR=${CMAKE_AR}"
         "STRIP=${CMAKE_STRIP}"
-        "CFLAGS=${CMAKE_C_FLAGS} -fPIC -DFD_SET_DEFINED -Wno-unused-command-line-argument"
+        "CFLAGS=${CMAKE_C_FLAGS} -fPIC -DFD_SET_DEFINED -Wno-unused-command-line-argument -Os"
         clean
         COMMAND
         make -C "${HEV_SRC_DIR}"
@@ -59,7 +59,7 @@ ExternalProject_Add(
         "PP=${HEV_CC}"
         "AR=${CMAKE_AR}"
         "STRIP=${CMAKE_STRIP}"
-        "CFLAGS=${CMAKE_C_FLAGS} -fPIC -DFD_SET_DEFINED -Wno-unused-command-line-argument"
+        "CFLAGS=${CMAKE_C_FLAGS} -fPIC -DFD_SET_DEFINED -Wno-unused-command-line-argument -Os"
         static
     BUILD_IN_SOURCE 0
     INSTALL_COMMAND
@@ -74,10 +74,12 @@ set_target_properties(hev_socks5_tunnel_static PROPERTIES IMPORTED_LOCATION "${H
 add_dependencies(hev_socks5_tunnel_static hev_socks5_tunnel_ext)
 
 add_library(telegram_proxy SHARED src/jni/telegram_proxy_jni.c)
+target_compile_options(telegram_proxy PRIVATE -Os)
 target_link_libraries(telegram_proxy PRIVATE dl)
 target_link_options(telegram_proxy PRIVATE ${HARDENING_LINK_FLAGS})
 
 add_library(hev_tunnel SHARED src/jni/tun2socks_bridge.cpp)
+target_compile_options(hev_tunnel PRIVATE -Os)
 target_include_directories(hev_tunnel PRIVATE "${HEV_SRC_DIR}/src")
 add_dependencies(hev_tunnel hev_socks5_tunnel_ext)
 target_link_libraries(hev_tunnel PRIVATE
@@ -101,7 +103,7 @@ add_library(byedpi SHARED
 )
 target_include_directories(byedpi PRIVATE "${BYEDPI_DIR}")
 target_compile_definitions(byedpi PRIVATE ANDROID_APP)
-target_compile_options(byedpi PRIVATE -std=c99 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused)
+target_compile_options(byedpi PRIVATE -std=c99 -Os -Wall -Wextra -Wno-unused-parameter -Wno-unused)
 target_link_libraries(byedpi PRIVATE android log dl)
 target_link_options(byedpi PRIVATE "-Wl,--wrap=__android_log_print")
 target_link_options(byedpi PRIVATE ${HARDENING_LINK_FLAGS})
