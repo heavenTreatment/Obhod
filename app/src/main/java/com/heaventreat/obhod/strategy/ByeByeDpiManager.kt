@@ -235,6 +235,15 @@ internal object ByeByeDpiManager {
             ?: error("ByeByeDPI: стратегии не прошли проверку на тестовых сайтах")
     }
 
+    fun quickSelection(context: Context, networkKey: String): Selection? {
+        val version = runCatching { AutoStrategyProbe.loadConfig(context).version }
+            .getOrNull() ?: return null
+        return cached(context, networkKey, version)
+            ?: prefs(context).getString(LAST_KEY, null)
+                ?.let(::parse)
+                ?.takeIf { it.version == version }
+    }
+
     fun hasCachedSelection(context: Context): Boolean {
         val config = runCatching { AutoStrategyProbe.loadConfig(context) }.getOrNull() ?: return false
         val raw = prefs(context).getString(LAST_KEY, null) ?: return false

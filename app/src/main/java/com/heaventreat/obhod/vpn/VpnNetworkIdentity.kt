@@ -25,12 +25,9 @@ internal class VpnNetworkIdentity(
         if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
             val telephony = context.getSystemService(TelephonyManager::class.java)
             val canReadTelephony = canReadTelephony()
-            val operator = if (canReadTelephony) {
-                runCatching { telephony.networkOperator }.getOrNull().orEmpty()
-                    .ifBlank { runCatching { telephony.simOperator }.getOrNull().orEmpty() }
-            } else {
-                ""
-            }
+            // networkOperator и simOperator не требуют разрешений
+            val operator = runCatching { telephony.networkOperator }.getOrNull().orEmpty()
+                .ifBlank { runCatching { telephony.simOperator }.getOrNull().orEmpty() }
             val radio = if (canReadTelephony) {
                 runCatching { radioGeneration(telephony) }.getOrDefault("")
             } else {
@@ -55,11 +52,15 @@ internal class VpnNetworkIdentity(
             return "wifi_" + sha1(wifiName).take(12)
         }
         val link = connectivity.getLinkProperties(network)
+        // Только шлюза мало: 192.168.0.1 есть почти везде
         val gateway = link?.routes
             ?.firstOrNull { it.destination.prefixLength == 0 && it.gateway != null }
-            ?.gateway?.hostAddress
-        if (!gateway.isNullOrBlank()) {
-            return "wifi_" + sha1("gw:$gateway").take(12)
+            ?.gateway?.hostAddress.orEmpty()
+        val dns = link?.dnsServers?.mapNotNull { it.hostAddress }?.sorted()
+            ?.joinToString(",").orEmpty()
+        val domains = link?.domains.orEmpty()
+        if (gateway.isNotBlank() || dns.isNotBlank()) {
+            return "wifi_" + sha1("$gateway|$dns|$domains").take(12)
         }
         val interfaceName = link?.interfaceName
         if (!interfaceName.isNullOrBlank()) {
@@ -79,7 +80,8 @@ internal class VpnNetworkIdentity(
             !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
                 caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                 (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
         }
     }
 

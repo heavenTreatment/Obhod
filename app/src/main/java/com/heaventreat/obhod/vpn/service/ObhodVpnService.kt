@@ -192,6 +192,11 @@ class ObhodVpnService : VpnService() {
         }
         stopRequested = false
         val generation = sessionGeneration.incrementAndGet()
+        // STOP мог прийти между первой проверкой и сбросом флага
+        if (requestId != startRequestId.get()) {
+            stopRequested = true
+            return
+        }
         ObhodNotifications.markStarting(this)
         starting = true
         try {
@@ -761,6 +766,9 @@ misc:
 
     private fun refreshUnderlyingNetwork(generation: Long) {
         if (destroyed || isCancelled(generation)) return
+        // Нет сети: ничего не разбираем, ждём следующий callback
+        val current = underlyingNetwork() ?: return
+        if (vpnInterface != null) setUnderlyingNetworks(arrayOf(current))
         if (rootActive) {
             val fingerprint = currentUnderlyingNetworkFingerprint()
             if (fingerprint == configuredNetworkFingerprint) return
@@ -795,7 +803,8 @@ misc:
         if (isCancelled(generation)) return
         starting = true
         try {
-            startVpn(generation)
+            // Без долгого подбора, пока VPN снят: кэш сети или последний победитель
+            startVpn(generation, ByeByeDpiManager.quickSelection(this, networkKey))
         } finally {
             starting = false
         }
