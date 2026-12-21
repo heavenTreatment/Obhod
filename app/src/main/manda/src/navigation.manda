@@ -1,0 +1,191 @@
+package com.heaventreat.obhod.gl
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import com.heaventreat.obhod.ui.ObhodUiBridge
+
+interface OnTabSelectedListener:
+    fn onTabSelected(index: i32) -> void
+
+class ObhodNavigationBar:
+    root: FrameLayout
+    buttons: [FrameLayout]
+    icons: [ImageView]
+    theme: ObhodTheme
+    ctx: Context
+    selectedIndex: i32
+    listener: OnTabSelectedListener
+
+    init(ctx: Context, theme: ObhodTheme, bridge: ObhodUiBridge, listener: OnTabSelectedListener):
+        self.ctx = ctx
+        self.theme = theme
+        self.listener = listener
+        self.selectedIndex = -1
+        self.buttons = [FrameLayout; 3]
+        self.icons = [ImageView; 3]
+
+        val outer = FrameLayout(ctx)
+        outer.setPadding(UiKit.dp(ctx, 16), UiKit.dp(ctx, 8), UiKit.dp(ctx, 16), UiKit.dp(ctx, 10))
+        self.root = outer
+
+        val pill = LinearLayout(ctx)
+        pill.setOrientation(LinearLayout.HORIZONTAL)
+        pill.setGravity(Gravity.CENTER_VERTICAL)
+        val p6 = UiKit.dp(ctx, 6)
+        pill.setPadding(p6, p6, p6, p6)
+        pill.setBackground(UiKit.pillBg(theme.surfaceContainerHigh, UiKit.withAlpha(theme.outlineVariant, 0.5f), UiKit.dp(ctx, 1)))
+        pill.setElevation(UiKit.dpF(ctx, 8.0f))
+        pill.setClipToOutline(true)
+
+        val pillLp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+        pillLp.gravity = Gravity.CENTER_HORIZONTAL
+        outer.addView(pill, pillLp)
+
+        val iconResIds = [bridge.iconHome(), bridge.iconAudit(), bridge.iconGithub()]
+        val labels = ["Главная", "Логи", "Исходник"]
+        for i in 0..3:
+            val btn = FrameLayout(ctx)
+            val btnLp = LinearLayout.LayoutParams(UiKit.dp(ctx, 72), UiKit.dp(ctx, 48))
+            if i > 0:
+                btnLp.leftMargin = p6
+            btn.setLayoutParams(btnLp)
+            btn.setClipToOutline(true)
+            btn.setClickable(true)
+            btn.setFocusable(true)
+            btn.setContentDescription(labels[i])
+            val idx = i
+            btn.setOnClickListener(|_v| => self.selectAndNotify(idx))
+
+            val iv = UiKit.makeIcon(ctx, iconResIds[i], UiKit.dp(ctx, 24), theme.onSurfaceVariant)
+            val ivLp = FrameLayout.LayoutParams(UiKit.dp(ctx, 24), UiKit.dp(ctx, 24))
+            ivLp.gravity = Gravity.CENTER
+            btn.addView(iv, ivLp)
+
+            self.buttons[i] = btn
+            self.icons[i] = iv
+            pill.addView(btn)
+
+        self.setSelected(0)
+
+    fn selectAndNotify(index: i32) -> void:
+        self.setSelected(index)
+        if self.listener != null:
+            self.listener.onTabSelected(index)
+
+    fn setSelected(index: i32) -> void:
+        val prev = self.selectedIndex
+        if prev == index:
+            return
+        self.selectedIndex = index
+        if prev < 0:
+            for i in 0..3:
+                val active = i == index
+                val bg = active ? self.theme.primary : Color.TRANSPARENT
+                val tint = active ? self.theme.onPrimary : self.theme.onSurfaceVariant
+                val ripple = UiKit.withAlpha(self.theme.primary, 0.12f)
+                self.buttons[i].setBackground(UiKit.rippleBg(UiKit.pillBg(bg), ripple, 9999.0f))
+                self.icons[i].setColorFilter(tint)
+            return
+
+        val ripple = UiKit.withAlpha(self.theme.primary, 0.12f)
+        val anim = ValueAnimator.ofFloat([0.0f, 1.0f])
+        anim.setDuration(220)
+        anim.setInterpolator(DecelerateInterpolator())
+        anim.addUpdateListener(|va| => {
+            val t = va.getAnimatedValue() as f32
+            val newBg = UiKit.lerpColor(Color.TRANSPARENT, self.theme.primary, t)
+            val newTint = UiKit.lerpColor(self.theme.onSurfaceVariant, self.theme.onPrimary, t)
+            self.buttons[index].setBackground(UiKit.rippleBg(UiKit.pillBg(newBg), ripple, 9999.0f))
+            self.icons[index].setColorFilter(newTint)
+
+            val oldBg = UiKit.lerpColor(self.theme.primary, Color.TRANSPARENT, t)
+            val oldTint = UiKit.lerpColor(self.theme.onPrimary, self.theme.onSurfaceVariant, t)
+            self.buttons[prev].setBackground(UiKit.rippleBg(UiKit.pillBg(oldBg), ripple, 9999.0f))
+            self.icons[prev].setColorFilter(oldTint)
+        })
+        anim.start()
+
+    fn getView() -> View = self.root
+
+class ObhodNavigationRail:
+    root: LinearLayout
+    buttons: [FrameLayout]
+    icons: [ImageView]
+    theme: ObhodTheme
+    ctx: Context
+    listener: OnTabSelectedListener
+
+    init(ctx: Context, theme: ObhodTheme, bridge: ObhodUiBridge, listener: OnTabSelectedListener):
+        self.ctx = ctx
+        self.theme = theme
+        self.listener = listener
+        self.buttons = [FrameLayout; 3]
+        self.icons = [ImageView; 3]
+
+        val rail = LinearLayout(ctx)
+        rail.setOrientation(LinearLayout.VERTICAL)
+        rail.setGravity(Gravity.CENTER)
+        rail.setBackgroundColor(theme.surfaceContainerLow)
+        rail.setLayoutParams(LinearLayout.LayoutParams(UiKit.dp(ctx, 76), LinearLayout.LayoutParams.MATCH_PARENT))
+        self.root = rail
+
+        val iconResIds = [bridge.iconHome(), bridge.iconAudit(), bridge.iconGithub()]
+        val labels = ["Главная", "Логи", "Исходник"]
+        for i in 0..3:
+            val btn = FrameLayout(ctx)
+            val btnLp = LinearLayout.LayoutParams(UiKit.dp(ctx, 56), UiKit.dp(ctx, 44))
+            if i > 0:
+                btnLp.topMargin = UiKit.dp(ctx, 12)
+            btn.setLayoutParams(btnLp)
+            btn.setClipToOutline(true)
+            btn.setClickable(true)
+            btn.setFocusable(true)
+            btn.setContentDescription(labels[i])
+            val idx = i
+            btn.setOnClickListener(|_v| => self.selectAndNotify(idx))
+
+            val iv = UiKit.makeIcon(ctx, iconResIds[i], UiKit.dp(ctx, 24), theme.onSurfaceVariant)
+            val ivLp = FrameLayout.LayoutParams(UiKit.dp(ctx, 24), UiKit.dp(ctx, 24))
+            ivLp.gravity = Gravity.CENTER
+            btn.addView(iv, ivLp)
+
+            self.buttons[i] = btn
+            self.icons[i] = iv
+            rail.addView(btn)
+
+        self.setSelected(0)
+
+    fn selectAndNotify(index: i32) -> void:
+        self.setSelected(index)
+        if self.listener != null:
+            self.listener.onTabSelected(index)
+
+    fn setSelected(index: i32) -> void:
+        for i in 0..3:
+            val active = i == index
+            val bg = active ? self.theme.primary : Color.TRANSPARENT
+            val tint = active ? self.theme.onPrimary : self.theme.onSurfaceVariant
+            val ripple = UiKit.withAlpha(self.theme.primary, 0.12f)
+            self.buttons[i].setBackground(UiKit.rippleBg(UiKit.pillBg(bg), ripple, 9999.0f))
+            self.icons[i].setColorFilter(tint)
+
+    fn getView() -> View = self.root
+
+object ObhodDockFade:
+    static fn create(ctx: Context, theme: ObhodTheme) -> View:
+        val v = View(ctx)
+        val colors = [UiKit.withAlpha(theme.background, 0.0f), theme.background]
+        val grad = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors)
+        v.setBackground(grad)
+        val lp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, UiKit.dp(ctx, 42))
+        lp.gravity = Gravity.BOTTOM
+        v.setLayoutParams(lp)
+        return v

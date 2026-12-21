@@ -1,0 +1,178 @@
+package com.heaventreat.obhod.gl
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.ShapeDrawable
+import android.graphics.drawable.shapes.RoundRectShape
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.View$OnClickListener as OnClickListener
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.heaventreat.obhod.ui.ObhodUiBridge
+
+object UiKit:
+    static fn dp(ctx: Context, value: i32) -> i32:
+        val density = ctx.getResources().getDisplayMetrics().density
+        return ((value as f32) * density + 0.5f) as i32
+
+    static fn dpF(ctx: Context, value: f32) -> f32:
+        val density = ctx.getResources().getDisplayMetrics().density
+        return value * density
+
+    static fn withAlpha(color: i32, alpha: f32) -> i32:
+        var a = (alpha * 255.0f + 0.5f) as i32
+        if a < 0:
+            a = 0
+        if a > 255:
+            a = 255
+        return (color & 0x00FFFFFF) | (a << 24)
+
+    static fn lerpColor(fromColor: i32, toColor: i32, t: f32) -> i32:
+        var f = t
+        if f < 0.0f:
+            f = 0.0f
+        if f > 1.0f:
+            f = 1.0f
+        val a0 = (fromColor >>> 24) & 0xFF
+        val r0 = (fromColor >>> 16) & 0xFF
+        val g0 = (fromColor >>> 8) & 0xFF
+        val b0 = fromColor & 0xFF
+        val a1 = (toColor >>> 24) & 0xFF
+        val r1 = (toColor >>> 16) & 0xFF
+        val g1 = (toColor >>> 8) & 0xFF
+        val b1 = toColor & 0xFF
+        val a = ((a0 as f32) + ((a1 - a0) as f32) * f + 0.5f) as i32
+        val r = ((r0 as f32) + ((r1 - r0) as f32) * f + 0.5f) as i32
+        val g = ((g0 as f32) + ((g1 - g0) as f32) * f + 0.5f) as i32
+        val b = ((b0 as f32) + ((b1 - b0) as f32) * f + 0.5f) as i32
+        return (a << 24) | (r << 16) | (g << 8) | b
+
+    static fn roundedBg(color: i32, radiusPx: f32, strokeColor: i32 = 0, strokeWidthPx: i32 = 0) -> GradientDrawable:
+        val d = GradientDrawable()
+        d.setShape(GradientDrawable.RECTANGLE)
+        d.setColor(color)
+        d.setCornerRadius(radiusPx)
+        if strokeWidthPx > 0 and strokeColor != 0:
+            d.setStroke(strokeWidthPx, strokeColor)
+        return d
+
+    static fn bottomRoundedBg(color: i32, radiusPx: f32, strokeColor: i32 = 0, strokeWidthPx: i32 = 0) -> GradientDrawable:
+        val d = GradientDrawable()
+        d.setShape(GradientDrawable.RECTANGLE)
+        d.setColor(color)
+        d.setCornerRadii([0.0f, 0.0f, 0.0f, 0.0f, radiusPx, radiusPx, radiusPx, radiusPx])
+        if strokeWidthPx > 0 and strokeColor != 0:
+            d.setStroke(strokeWidthPx, strokeColor)
+        return d
+
+    static fn pillBg(color: i32, strokeColor: i32 = 0, strokeWidthPx: i32 = 0) -> GradientDrawable:
+        val d = GradientDrawable()
+        d.setShape(GradientDrawable.RECTANGLE)
+        d.setColor(color)
+        d.setCornerRadius(9999.0f)
+        if strokeWidthPx > 0 and strokeColor != 0:
+            d.setStroke(strokeWidthPx, strokeColor)
+        return d
+
+    static fn rippleBg(content: Drawable, rippleColor: i32, radiusPx: f32) -> RippleDrawable:
+        val radii = [radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, radiusPx]
+        val mask = ShapeDrawable(RoundRectShape(radii, null, null))
+        mask.getPaint().setColor(0xFFFFFFFF as i32)
+        return RippleDrawable(ColorStateList.valueOf(rippleColor), content, mask)
+
+    static fn makeText(ctx: Context, text: String, sizeSp: f32, color: i32, bold: bool = false, mono: bool = false, letterSpacing: f32 = 0.0f) -> TextView:
+        val tv = TextView(ctx)
+        tv.setText(text)
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        tv.setTextColor(color)
+        tv.setIncludeFontPadding(false)
+        tv.setLineSpacing(0.0f, 1.2f)
+        if mono:
+            tv.setTypeface(Typeface.MONOSPACE, bold ? Typeface.BOLD : Typeface.NORMAL)
+        elif bold:
+            tv.setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        if letterSpacing != 0.0f:
+            tv.setLetterSpacing(letterSpacing)
+        return tv
+
+    static fn makeIcon(ctx: Context, resId: i32, sizePx: i32, tint: i32) -> ImageView:
+        val iv = ImageView(ctx)
+        iv.setImageResource(resId)
+        iv.setColorFilter(tint)
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER)
+        val lp = LinearLayout.LayoutParams(sizePx, sizePx)
+        lp.gravity = Gravity.CENTER_VERTICAL
+        iv.setLayoutParams(lp)
+        return iv
+
+    static fn makeVectorIcon(ctx: Context, kind: i32, sizePx: i32, tint: i32) -> ImageView:
+        val iv = ImageView(ctx)
+        iv.setImageDrawable(M3VectorDrawable(kind, tint))
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER)
+        val lp = LinearLayout.LayoutParams(sizePx, sizePx)
+        lp.gravity = Gravity.CENTER_VERTICAL
+        iv.setLayoutParams(lp)
+        return iv
+
+    static fn makeSmartIcon(ctx: Context, bridge: ObhodUiBridge, kind: i32, sizePx: i32, tint: i32) -> ImageView:
+        if kind == M3VectorDrawable.ICON_KEY:
+            return makeIcon(ctx, bridge.iconKey(), sizePx, tint)
+        elif kind == M3VectorDrawable.ICON_TUNE:
+            return makeIcon(ctx, bridge.iconTune(), sizePx, tint)
+        elif kind == M3VectorDrawable.ICON_BATTERY:
+            return makeIcon(ctx, bridge.iconBattery(), sizePx, tint)
+        elif kind == M3VectorDrawable.ICON_RESTART:
+            return makeIcon(ctx, bridge.iconRestart(), sizePx, tint)
+        elif kind == M3VectorDrawable.ICON_BOOK:
+            return makeIcon(ctx, bridge.iconBook(), sizePx, tint)
+        elif kind == M3VectorDrawable.ICON_DASHBOARD:
+            return makeIcon(ctx, bridge.iconDashboard(), sizePx, tint)
+        elif kind == M3VectorDrawable.ICON_CHECK:
+            return makeIcon(ctx, bridge.iconCheck(), sizePx, tint)
+        elif kind == M3VectorDrawable.ICON_SAVE:
+            return makeIcon(ctx, bridge.iconSave(), sizePx, tint)
+        elif kind == M3VectorDrawable.ICON_ADMIN:
+            return makeIcon(ctx, bridge.iconAdmin(), sizePx, tint)
+        return makeVectorIcon(ctx, kind, sizePx, tint)
+
+    static fn makeSpacer(ctx: Context, widthPx: i32, heightPx: i32) -> View:
+        val v = View(ctx)
+        v.setLayoutParams(LinearLayout.LayoutParams(widthPx, heightPx))
+        return v
+
+    static fn makeDivider(ctx: Context, color: i32) -> View:
+        val v = View(ctx)
+        v.setBackgroundColor(color)
+        v.setLayoutParams(LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(ctx, 1)))
+        return v
+
+    static fn makePillButton(ctx: Context, theme: ObhodTheme, label: String, iconRes: i32, primaryStyle: bool, onClick: OnClickListener) -> LinearLayout:
+        val row = LinearLayout(ctx)
+        row.setOrientation(LinearLayout.HORIZONTAL)
+        row.setGravity(Gravity.CENTER)
+        row.setMinimumHeight(dp(ctx, 48))
+        val padH = dp(ctx, 20)
+        val padV = dp(ctx, 13)
+        row.setPadding(padH, padV, padH, padV)
+        val bg = primaryStyle ? theme.primary : theme.primaryContainer
+        val fg = primaryStyle ? theme.onPrimary : theme.onPrimaryContainer
+        val ripple = withAlpha(fg, 0.14f)
+        row.setBackground(rippleBg(pillBg(bg), ripple, 9999.0f))
+        row.setClipToOutline(true)
+        row.setClickable(true)
+        row.setFocusable(true)
+        row.setOnClickListener(onClick)
+        if iconRes != 0:
+            val icon = makeIcon(ctx, iconRes, dp(ctx, 18), fg)
+            row.addView(icon)
+            row.addView(makeSpacer(ctx, dp(ctx, 8), 0))
+        val tv = makeText(ctx, label, 14.0f, fg, true, false)
+        row.addView(tv)
+        return row

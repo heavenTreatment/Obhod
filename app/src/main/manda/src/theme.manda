@@ -1,0 +1,89 @@
+package com.heaventreat.obhod.gl
+
+import android.content.Context
+import android.content.res.Configuration
+
+class ObhodTheme:
+    dark: bool
+    primary: i32
+    onPrimary: i32
+    primaryContainer: i32
+    onPrimaryContainer: i32
+    secondary: i32
+    onSecondary: i32
+    secondaryContainer: i32
+    onSecondaryContainer: i32
+    tertiary: i32
+    background: i32
+    onBackground: i32
+    surfaceContainerLowest: i32
+    surfaceContainerLow: i32
+    surfaceContainer: i32
+    surfaceContainerHigh: i32
+    surfaceContainerHighest: i32
+    onSurface: i32
+    onSurfaceVariant: i32
+    outline: i32
+    outlineVariant: i32
+    error: i32
+    errorContainer: i32
+    onErrorContainer: i32
+    tertiaryContainer: i32
+    onTertiaryContainer: i32
+
+    init(ctx: Context):
+        val uiMode = ctx.getResources().getConfiguration().uiMode
+        val isDark = (uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        self.dark = isDark
+        if isDark:
+            self.primary = 0xFFFFFFFF
+            self.onPrimary = 0xFF000000
+            self.primaryContainer = 0xFF2A2A2A
+            self.onPrimaryContainer = 0xFFFFFFFF
+            self.secondary = 0xFFC7C7C7
+            self.onSecondary = 0xFF111111
+            self.secondaryContainer = 0xFF303030
+            self.onSecondaryContainer = 0xFFEAEAEA
+            self.tertiary = 0xFFDDDDDD
+            self.background = 0xFF111111
+            self.onBackground = 0xFFEAEAEA
+            self.surfaceContainerLowest = 0xFF0C0C0C
+            self.surfaceContainerLow = 0xFF161616
+            self.surfaceContainer = 0xFF1B1B1B
+            self.surfaceContainerHigh = 0xFF232323
+            self.surfaceContainerHighest = 0xFF2C2C2C
+            self.onSurface = 0xFFEAEAEA
+            self.onSurfaceVariant = 0xFFC3C3C3
+            self.outline = 0xFF8F8F8F
+            self.outlineVariant = 0xFF444444
+            self.error = 0xFFBDBDBD
+            self.errorContainer = 0xFF3A3A3A
+            self.onErrorContainer = 0xFFEAEAEA
+            self.tertiaryContainer = 0xFF383838
+            self.onTertiaryContainer = 0xFFF0F0F0
+        else:
+            self.primary = 0xFF000000
+            self.onPrimary = 0xFFFFFFFF
+            self.primaryContainer = 0xFFE2E2E2
+            self.onPrimaryContainer = 0xFF000000
+            self.secondary = 0xFF5C5C5C
+            self.onSecondary = 0xFFFFFFFF
+            self.secondaryContainer = 0xFFE8E8E8
+            self.onSecondaryContainer = 0xFF111111
+            self.tertiary = 0xFF3C3C3C
+            self.background = 0xFFF7F7F7
+            self.onBackground = 0xFF1B1B1B
+            self.surfaceContainerLowest = 0xFFFFFFFF
+            self.surfaceContainerLow = 0xFFF2F2F2
+            self.surfaceContainer = 0xFFEDEDED
+            self.surfaceContainerHigh = 0xFFE7E7E7
+            self.surfaceContainerHighest = 0xFFE1E1E1
+            self.onSurface = 0xFF1B1B1B
+            self.onSurfaceVariant = 0xFF474747
+            self.outline = 0xFF767676
+            self.outlineVariant = 0xFFC9C9C9
+            self.error = 0xFF5C5C5C
+            self.errorContainer = 0xFFE2E2E2
+            self.onErrorContainer = 0xFF1B1B1B
+            self.tertiaryContainer = 0xFFDDDDDD
+            self.onTertiaryContainer = 0xFF111111

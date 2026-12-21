@@ -1,0 +1,301 @@
+package com.heaventreat.obhod.gl
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.View$OnClickListener as OnClickListener
+import android.view.ViewGroup
+import android.widget.BaseAdapter
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.TextView
+import com.heaventreat.obhod.ui.ObhodUiBridge
+import java.lang.Runnable
+
+interface LogRowClickListener:
+    fn onLogRowClick(position: i32) -> void
+
+class LogsAdapter extends BaseAdapter:
+    ctx: Context
+    theme: ObhodTheme
+    bridge: ObhodUiBridge
+    onRowClick: LogRowClickListener
+
+    init(ctx: Context, theme: ObhodTheme, bridge: ObhodUiBridge, onRowClick: LogRowClickListener):
+        super()
+        self.ctx = ctx
+        self.theme = theme
+        self.bridge = bridge
+        self.onRowClick = onRowClick
+
+    @override
+    fn getCount() -> i32 = self.bridge.logCount()
+
+    @override
+    fn getItem(position: i32) -> Object = self.bridge.logAsLine(position)
+
+    @override
+    fn getItemId(position: i32) -> i64 = self.bridge.logId(position)
+
+    @override
+    fn getView(position: i32, convertView: View, parent: ViewGroup) -> View:
+        val _ = parent
+        var row: LinearLayout = convertView as? LinearLayout
+        if row == null:
+            row = LinearLayout(self.ctx)
+            row.setOrientation(LinearLayout.VERTICAL)
+            val p12 = UiKit.dp(self.ctx, 14)
+            row.setPadding(p12, UiKit.dp(self.ctx, 11), p12, UiKit.dp(self.ctx, 11))
+            val cardBg = UiKit.roundedBg(self.theme.surfaceContainerLow, UiKit.dpF(self.ctx, 20.0f), UiKit.withAlpha(self.theme.outlineVariant, 0.45f), UiKit.dp(self.ctx, 1))
+            row.setBackground(UiKit.rippleBg(cardBg, UiKit.withAlpha(self.theme.primary, 0.08f), UiKit.dpF(self.ctx, 20.0f)))
+            row.setClipToOutline(true)
+            row.setClickable(true)
+            row.setFocusable(true)
+
+            val metaRow = LinearLayout(self.ctx)
+            metaRow.setOrientation(LinearLayout.HORIZONTAL)
+            metaRow.setGravity(Gravity.CENTER_VERTICAL)
+
+            val timeView = UiKit.makeText(self.ctx, "", 11.0f, self.theme.onSurfaceVariant, false, true)
+            metaRow.addView(timeView)
+            metaRow.addView(UiKit.makeSpacer(self.ctx, UiKit.dp(self.ctx, 8), 0))
+
+            val tagView = UiKit.makeText(self.ctx, "", 12.0f, self.theme.onSurface, true, false)
+            tagView.setSingleLine(true)
+            metaRow.addView(tagView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f))
+
+            val lvlPillView = LinearLayout(self.ctx)
+            lvlPillView.setOrientation(LinearLayout.HORIZONTAL)
+            lvlPillView.setGravity(Gravity.CENTER_VERTICAL)
+            lvlPillView.setPadding(UiKit.dp(self.ctx, 7), UiKit.dp(self.ctx, 2), UiKit.dp(self.ctx, 7), UiKit.dp(self.ctx, 2))
+            lvlPillView.setBackground(UiKit.pillBg(self.theme.errorContainer))
+            lvlPillView.setClipToOutline(true)
+            val lvlLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            lvlLp.leftMargin = UiKit.dp(self.ctx, 8)
+            metaRow.addView(lvlPillView, lvlLp)
+
+            val lvlView = UiKit.makeText(self.ctx, "", 10.0f, self.theme.error, true, false, 0.04f)
+            lvlPillView.addView(lvlView)
+
+            row.addView(metaRow)
+
+            val msgView = UiKit.makeText(self.ctx, "", 13.0f, self.theme.onSurface, false, true)
+            msgView.setMaxLines(2)
+            val msgLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            msgLp.topMargin = UiKit.dp(self.ctx, 5)
+            row.addView(msgView, msgLp)
+
+        val meta = row.getChildAt(0) as LinearLayout
+        val timeTv = meta.getChildAt(0) as TextView
+        val tagTv = meta.getChildAt(2) as TextView
+        val lvlPill = meta.getChildAt(3) as LinearLayout
+        val lvlTv = lvlPill.getChildAt(0) as TextView
+        val msgTv = row.getChildAt(1) as TextView
+
+        val level = self.bridge.logLevel(position)
+        val warning = level == "W" or level == "E"
+        val accent = warning ? self.theme.error : self.theme.onSurfaceVariant
+
+        timeTv.setText(self.bridge.logTime(position))
+        tagTv.setText(self.bridge.logTag(position))
+        if level != "I":
+            lvlPill.setVisibility(View.VISIBLE)
+            lvlPill.setBackground(UiKit.pillBg(self.theme.errorContainer))
+            lvlTv.setText(level)
+            lvlTv.setTextColor(self.theme.error)
+        else:
+            lvlPill.setVisibility(View.GONE)
+        msgTv.setText(self.bridge.logMessage(position))
+        msgTv.setTextColor(warning ? accent : self.theme.onSurface)
+        val pos = position
+        row.setOnClickListener(|_v| => {
+            if self.onRowClick != null:
+                self.onRowClick.onLogRowClick(pos)
+        })
+        return row
+
+class LogsScreen:
+    root: LinearLayout
+    theme: ObhodTheme
+    bridge: ObhodUiBridge
+    ctx: Context
+    countTv: TextView
+    copyBtn: FrameLayout
+    copyIcon: ImageView
+    clearBtn: FrameLayout
+    clearIcon: ImageView
+    emptyView: LinearLayout
+    listView: ListView
+    adapter: LogsAdapter
+    onCopied: Runnable
+
+    init(ctx: Context, theme: ObhodTheme, bridge: ObhodUiBridge, onCopied: Runnable):
+        self.ctx = ctx
+        self.theme = theme
+        self.bridge = bridge
+        self.onCopied = onCopied
+
+        val col = LinearLayout(ctx)
+        col.setOrientation(LinearLayout.VERTICAL)
+        col.setPadding(UiKit.dp(ctx, 12), 0, UiKit.dp(ctx, 12), 0)
+        self.root = col
+
+        val topBar = LinearLayout(ctx)
+        topBar.setOrientation(LinearLayout.HORIZONTAL)
+        topBar.setGravity(Gravity.CENTER_VERTICAL)
+        topBar.setPadding(UiKit.dp(ctx, 4), UiKit.dp(ctx, 10), 0, UiKit.dp(ctx, 10))
+
+        val titleTv = UiKit.makeText(ctx, "Логи", 28.0f, theme.onSurface, true, false, -0.02f)
+        topBar.addView(titleTv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f))
+
+        self.countTv = UiKit.makeText(ctx, "0", 11.0f, theme.onSurfaceVariant, true, false)
+        self.countTv.setGravity(Gravity.CENTER)
+        self.countTv.setMinWidth(UiKit.dp(ctx, 26))
+        self.countTv.setPadding(UiKit.dp(ctx, 8), UiKit.dp(ctx, 3), UiKit.dp(ctx, 8), UiKit.dp(ctx, 3))
+        self.countTv.setBackground(UiKit.pillBg(theme.surfaceContainerHigh))
+        self.countTv.setClipToOutline(true)
+        topBar.addView(self.countTv)
+        topBar.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 10), 0))
+
+        self.copyIcon = UiKit.makeIcon(ctx, bridge.iconCopy(), UiKit.dp(ctx, 20), theme.onSurface)
+        self.copyBtn = self.makeIconBtn(ctx, theme, self.copyIcon, "Скопировать все логи", |_v| => self.copyAll())
+        topBar.addView(self.copyBtn)
+        topBar.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 4), 0))
+
+        val saveIcon = UiKit.makeSmartIcon(ctx, self.bridge, M3VectorDrawable.ICON_SAVE, UiKit.dp(ctx, 20), theme.onSurface)
+        val saveBtn = self.makeIconBtn(ctx, theme, saveIcon, "Сохранить логи и диагностику", |_v| => self.showExportDialog())
+        topBar.addView(saveBtn)
+        topBar.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 4), 0))
+
+        self.clearIcon = UiKit.makeIcon(ctx, bridge.iconDelete(), UiKit.dp(ctx, 20), theme.onSurface)
+        self.clearBtn = self.makeIconBtn(ctx, theme, self.clearIcon, "Очистить логи", |_v| => self.showClearDialog())
+        topBar.addView(self.clearBtn)
+
+        col.addView(topBar)
+        col.addView(UiKit.makeDivider(ctx, UiKit.withAlpha(theme.outlineVariant, 0.55f)))
+
+        val emptyWrap = LinearLayout(ctx)
+        emptyWrap.setOrientation(LinearLayout.VERTICAL)
+        emptyWrap.setGravity(Gravity.CENTER)
+        val emptyCard = LinearLayout(ctx)
+        emptyCard.setOrientation(LinearLayout.VERTICAL)
+        emptyCard.setGravity(Gravity.CENTER_HORIZONTAL)
+        val p24 = UiKit.dp(ctx, 24)
+        emptyCard.setPadding(p24, UiKit.dp(ctx, 28), p24, UiKit.dp(ctx, 28))
+        emptyCard.setBackground(UiKit.roundedBg(theme.surfaceContainerLow, UiKit.dpF(ctx, 32.0f), UiKit.withAlpha(theme.outlineVariant, 0.55f), UiKit.dp(ctx, 1)))
+        emptyCard.setClipToOutline(true)
+
+        val ring = FrameLayout(ctx)
+        val s76 = UiKit.dp(ctx, 76)
+        ring.setLayoutParams(LinearLayout.LayoutParams(s76, s76))
+        ring.setBackground(UiKit.pillBg(theme.surfaceContainerHigh))
+        ring.setClipToOutline(true)
+        val inner = FrameLayout(ctx)
+        val s52 = UiKit.dp(ctx, 52)
+        val innerLp = FrameLayout.LayoutParams(s52, s52)
+        innerLp.gravity = Gravity.CENTER
+        inner.setBackground(UiKit.pillBg(theme.secondaryContainer))
+        inner.setClipToOutline(true)
+        val ic = UiKit.makeIcon(ctx, bridge.iconAudit(), UiKit.dp(ctx, 26), theme.onSecondaryContainer)
+        val icLp = FrameLayout.LayoutParams(UiKit.dp(ctx, 26), UiKit.dp(ctx, 26))
+        icLp.gravity = Gravity.CENTER
+        inner.addView(ic, icLp)
+        ring.addView(inner, innerLp)
+        emptyCard.addView(ring)
+        emptyCard.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 16)))
+
+        val emptyTitle = UiKit.makeText(ctx, "Пока пусто", 19.0f, theme.onSurface, true, false)
+        emptyTitle.setGravity(Gravity.CENTER)
+        emptyCard.addView(emptyTitle)
+        emptyCard.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 4)))
+        val emptySub = UiKit.makeText(ctx, "Здесь появятся логи обхода", 13.0f, theme.onSurfaceVariant, false, false)
+        emptySub.setGravity(Gravity.CENTER)
+        emptyCard.addView(emptySub)
+
+        emptyWrap.addView(emptyCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        self.emptyView = emptyWrap
+        col.addView(emptyWrap, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f))
+
+        self.adapter = LogsAdapter(ctx, theme, bridge, |pos| => self.handleRowClick(pos))
+        val lv = ListView(ctx)
+        lv.setDivider(ColorDrawable(Color.TRANSPARENT))
+        lv.setDividerHeight(UiKit.dp(ctx, 8))
+        lv.setPadding(0, UiKit.dp(ctx, 10), 0, UiKit.dp(ctx, 96))
+        lv.setClipToPadding(false)
+        lv.setAdapter(self.adapter)
+        self.listView = lv
+        col.addView(lv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f))
+
+        self.refresh()
+
+    fn makeIconBtn(ctx: Context, theme: ObhodTheme, iv: ImageView, desc: String, onClick: OnClickListener) -> FrameLayout:
+        val btn = FrameLayout(ctx)
+        val s40 = UiKit.dp(ctx, 40)
+        btn.setLayoutParams(LinearLayout.LayoutParams(s40, s40))
+        btn.setBackground(UiKit.rippleBg(UiKit.pillBg(theme.surfaceContainerHigh), UiKit.withAlpha(theme.primary, 0.12f), 9999.0f))
+        btn.setClipToOutline(true)
+        btn.setClickable(true)
+        btn.setFocusable(true)
+        btn.setContentDescription(desc)
+        btn.setOnClickListener(onClick)
+        val lp = FrameLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20))
+        lp.gravity = Gravity.CENTER
+        btn.addView(iv, lp)
+        return btn
+
+    fn handleRowClick(pos: i32) -> void:
+        if pos >= 0 and pos < self.bridge.logCount():
+            self.bridge.onCopyText(self.bridge.logAsLine(pos))
+            if self.onCopied != null:
+                self.onCopied.run()
+
+    fn copyAll() -> void:
+        if self.bridge.logCount() == 0:
+            return
+        self.bridge.onCopyText(self.bridge.allLogsText())
+        if self.onCopied != null:
+            self.onCopied.run()
+
+    fn showClearDialog() -> void:
+        if self.bridge.logCount() == 0:
+            return
+        ObhodDialogs.showConfirm(
+            self.ctx,
+            self.theme,
+            self.bridge,
+            "Очистить логи?",
+            "Все записи будут удалены.",
+            "Очистить",
+            "Отмена",
+            || => {
+                self.bridge.clearLogs()
+                self.refresh()
+            },
+            null,
+            M3VectorDrawable.ICON_CLOSE
+        )
+
+    fn showExportDialog() -> void:
+        ObhodDialogs.showDiagnosticExportDialog(self.ctx, self.theme, self.bridge, |region| => self.bridge.onExportDiagnosticReport(region))
+
+    fn refresh() -> void:
+        val count = self.bridge.logCount()
+        self.countTv.setText(f"{count}")
+        val hasLogs = count > 0
+        self.copyBtn.setEnabled(hasLogs)
+        self.clearBtn.setEnabled(hasLogs)
+        self.copyBtn.setAlpha(hasLogs ? 1.0f : 0.42f)
+        self.clearBtn.setAlpha(hasLogs ? 1.0f : 0.42f)
+        val activeTint = self.theme.onSurface
+        val disabledTint = UiKit.withAlpha(self.theme.onSurface, 0.35f)
+        self.copyIcon.setColorFilter(hasLogs ? activeTint : disabledTint)
+        self.clearIcon.setColorFilter(hasLogs ? activeTint : disabledTint)
+        self.emptyView.setVisibility(hasLogs ? View.GONE : View.VISIBLE)
+        self.listView.setVisibility(hasLogs ? View.VISIBLE : View.GONE)
+        self.adapter.notifyDataSetChanged()
+
+    fn getView() -> View = self.root

@@ -1,12 +1,17 @@
 package com.heaventreat.obhod.ui
-import com.heaventreat.obhod.ui.theme.ObhodTheme
 
 import android.Manifest
+import android.app.StatusBarManager
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
@@ -14,33 +19,33 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.heaventreat.obhod.R
 import com.heaventreat.obhod.diagnostics.ActivityDiagnosticReport
 import com.heaventreat.obhod.logging.AppLog
+import com.heaventreat.obhod.notification.ObhodTileService
+import com.heaventreat.obhod.proxy.TelegramProxyConfig
+import com.heaventreat.obhod.root.NzapretManager
 import com.heaventreat.obhod.strategy.ByeByeDpiManager
 import com.heaventreat.obhod.strategy.StrategyProfiles
-import com.heaventreat.obhod.root.NzapretManager
-import com.heaventreat.obhod.update.model.AppUpdate
-import com.heaventreat.obhod.update.repository.GitHubUpdateRepository
-import com.heaventreat.obhod.update.model.UpdateDownloadProgress
-import com.heaventreat.obhod.update.model.UpdateDownloadStage
 import com.heaventreat.obhod.update.download.UpdateDownloader
 import com.heaventreat.obhod.update.install.UpdateInstallFlow
+import com.heaventreat.obhod.update.model.AppUpdate
+import com.heaventreat.obhod.update.model.UpdateDownloadProgress
+import com.heaventreat.obhod.update.model.UpdateDownloadStage
 import com.heaventreat.obhod.update.preferences.UpdatePreferences
-import com.heaventreat.obhod.vpn.service.ObhodVpnService
+import com.heaventreat.obhod.update.repository.GitHubUpdateRepository
 import com.heaventreat.obhod.vpn.VpnPreferences
+import com.heaventreat.obhod.vpn.service.ObhodVpnService
+import dalvik.system.InMemoryDexClassLoader
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -50,21 +55,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : AppCompatActivity() {
-    private var starting by mutableStateOf(false)
-    private var vpnRunning by mutableStateOf(false)
-    private var selectedStrategyIndex by mutableIntStateOf(0)
-    private var batteryOptimizationIgnored by mutableStateOf(false)
+    private var uiHost: ObhodUiHostApi? = null
+    private var starting = false
+    private var vpnRunning = false
+    private var selectedStrategyIndex = 0
+    private var batteryOptimizationIgnored = false
     private var pendingDiagnosticReport: String? = null
-    private var autoSelectionStatus by mutableStateOf("")
-    private var autoSelectionProgress by mutableStateOf<ByeByeDpiManager.Progress?>(null)
-    private var byeByeDpiFullAnalysis by mutableStateOf(false)
-    private var availableUpdate by mutableStateOf<AppUpdate?>(null)
-    private var updateDownloadProgress by mutableStateOf<UpdateDownloadProgress?>(null)
+    private var autoSelectionStatus = ""
+    private var autoSelectionProgress: ByeByeDpiManager.Progress? = null
+    private var byeByeDpiFullAnalysis = false
+    private var availableUpdate: AppUpdate? = null
+    private var updateDownloadProgress: UpdateDownloadProgress? = null
     private var updateLaunchCount = 0
     private var pendingUpdateForPermission: AppUpdate? = null
-    private var showEnableConfirmation by mutableStateOf(false)
-    private var enableConfirmationCached by mutableStateOf(false)
-    private var showRootInstallConfirmation by mutableStateOf(false)
+    private var showEnableConfirmation = false
+    private var enableConfirmationCached = false
+    private var showRootInstallConfirmation = false
+    private var showTacticHelp = false
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -81,6 +88,7 @@ class MainActivity : AppCompatActivity() {
                 "Без уведомлений обход не может работать в фоне",
                 Toast.LENGTH_LONG
             ).show()
+            pushUiState()
         }
     }
 
@@ -95,8 +103,9 @@ class MainActivity : AppCompatActivity() {
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        if (result.resultCode == RESULT_OK) startObhod()
-        else {
+        if (result.resultCode == RESULT_OK) {
+            startObhod()
+        } else {
             AppLog.w("UI", "Разрешение VPN отклонено")
             Toast.makeText(this, "Для обхода нужно разрешение VPN", Toast.LENGTH_LONG).show()
         }
@@ -116,12 +125,7 @@ class MainActivity : AppCompatActivity() {
                                 ?: throw IOException("Не удалось открыть выбранный файл")
                             output.bufferedWriter(Charsets.UTF_8).use { it.write(report) }
                         }
-
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Отчёт сохранён",
-                            Toast.LENGTH_LONG
-                        ).show()
+                        Toast.makeText(this@MainActivity, "Отчёт сохранён", Toast.LENGTH_LONG).show()
                         AppLog.i("Diagnostics", "Отчёт сохранён в выбранное пользователем место")
                     } catch (error: IOException) {
                         AppLog.e("Diagnostics", "Не удалось сохранить отчёт", error)
@@ -163,6 +167,161 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val uiBridge = object : ObhodUiBridge {
+        override fun iconHome(): Int = R.drawable.ic_home
+        override fun iconAudit(): Int = R.drawable.ic_audit
+        override fun iconGithub(): Int = R.drawable.ic_github
+        override fun iconShield(): Int = R.drawable.ic_shield
+        override fun iconPlay(): Int = R.drawable.ic_play
+        override fun iconStop(): Int = R.drawable.ic_stop
+        override fun iconCopy(): Int = R.drawable.ic_copy
+        override fun iconDelete(): Int = R.drawable.ic_delete
+        override fun iconTune(): Int = R.drawable.ic_m3_tune
+        override fun iconBattery(): Int = R.drawable.ic_m3_battery
+        override fun iconRestart(): Int = R.drawable.ic_m3_restart
+        override fun iconBook(): Int = R.drawable.ic_m3_book
+        override fun iconDashboard(): Int = R.drawable.ic_m3_dashboard
+        override fun iconCheck(): Int = R.drawable.ic_m3_check
+        override fun iconSave(): Int = R.drawable.ic_m3_save
+        override fun iconKey(): Int = R.drawable.ic_m3_key
+        override fun iconAdmin(): Int = R.drawable.ic_m3_admin
+
+        override fun strategyCount(): Int = StrategyProfiles.options.size
+        override fun strategyId(index: Int): String = StrategyProfiles.options[index].id
+        override fun strategyTitle(index: Int): String = StrategyProfiles.options[index].title
+        override fun strategyDescription(index: Int): String = StrategyProfiles.options[index].description
+        override fun isRootStrategy(index: Int): Boolean =
+            StrategyProfiles.options.getOrNull(index)?.id == StrategyProfiles.ROOT_ID
+        override fun isByeByeDpiStrategy(index: Int): Boolean =
+            StrategyProfiles.options.getOrNull(index)?.id == StrategyProfiles.BYEBYEDPI_ID
+
+        override fun logCount(): Int = AppLog.entries.value.size
+        override fun logId(index: Int): Long {
+            val list = AppLog.entries.value
+            return list[list.size - 1 - index].id
+        }
+        override fun logTime(index: Int): String {
+            val list = AppLog.entries.value
+            return list[list.size - 1 - index].time
+        }
+        override fun logLevel(index: Int): String {
+            val list = AppLog.entries.value
+            return list[list.size - 1 - index].level.toString()
+        }
+        override fun logTag(index: Int): String {
+            val list = AppLog.entries.value
+            return list[list.size - 1 - index].tag
+        }
+        override fun logMessage(index: Int): String {
+            val list = AppLog.entries.value
+            return list[list.size - 1 - index].message
+        }
+        override fun logAsLine(index: Int): String {
+            val list = AppLog.entries.value
+            return list[list.size - 1 - index].asLine()
+        }
+        override fun allLogsText(): String =
+            AppLog.entries.value.joinToString("\n") { it.asLine() }
+        override fun clearLogs() {
+            AppLog.clear()
+        }
+
+        override fun proxyHost(): String = TelegramProxyConfig.HOST
+        override fun proxyPort(): Int = TelegramProxyConfig.PORT
+        override fun proxySecret(): String = TelegramProxyConfig.getOrCreateSecret(this@MainActivity)
+        override fun proxyLink(): String = TelegramProxyConfig.getTelegramLink(this@MainActivity)
+
+        override fun onToggle() {
+            toggleObhod()
+        }
+        override fun onStrategySelected(index: Int) {
+            selectStrategy(index)
+        }
+        override fun onEnableConfirmationDismissed() {
+            showEnableConfirmation = false
+            pushUiState()
+        }
+        override fun onEnableConfirmationAccepted() {
+            showEnableConfirmation = false
+            pushUiState()
+            requestVpnAndStart()
+        }
+        override fun onRootInstallDismissed() {
+            showRootInstallConfirmation = false
+            pushUiState()
+        }
+        override fun onRootInstallAccepted() {
+            showRootInstallConfirmation = false
+            pushUiState()
+            installTrustedRootModule()
+        }
+        override fun onTacticHelpAccepted() {
+            acceptTacticHelp()
+            showTacticHelp = false
+            pushUiState()
+        }
+        override fun onRequestBatteryOptimization() {
+            requestBatteryOptimizationExemption()
+        }
+        override fun onExportDiagnosticReport(operatorRegion: String) {
+            requestDiagnosticReport(operatorRegion)
+        }
+        override fun onByeByeDpiFullAnalysisChanged(enabled: Boolean) {
+            updateByeByeDpiFullAnalysis(enabled)
+        }
+        override fun onRunAutoSelection() {
+            runAutoSelection()
+        }
+        override fun onRemindUpdateLater() {
+            remindUpdateLater()
+        }
+        override fun onDownloadUpdate() {
+            availableUpdate?.let { downloadUpdate(it) }
+        }
+        override fun onOpenUpdateGitHub() {
+            availableUpdate?.let { openUpdateGitHub(it) }
+        }
+        override fun onDismissUpdateDownload() {
+            dismissUpdateDownload()
+        }
+        override fun onCopyText(text: String) {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Obhod", text))
+        }
+        override fun onOpenUrl(url: String) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (_: Exception) {
+                Toast.makeText(this@MainActivity, "Не удалось открыть ссылку", Toast.LENGTH_SHORT).show()
+            }
+        }
+        override fun onRequestAddQuickTile() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                runCatching {
+                    getSystemService(StatusBarManager::class.java)
+                        ?.requestAddTileService(
+                            ComponentName(this@MainActivity, ObhodTileService::class.java),
+                            "Обход",
+                            Icon.createWithResource(this@MainActivity, R.drawable.ic_shield),
+                            mainExecutor
+                        ) { _ -> }
+                }.onFailure {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Добавьте плитку \"Обход\" вручную в настройках шторки",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } else {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Добавьте плитку \"Обход\" вручную в настройках шторки",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -173,8 +332,8 @@ class MainActivity : AppCompatActivity() {
         } else {
             UpdatePreferences.launchCount(this)
         }
-        val needsTacticHelp = !preferences.getBoolean(KEY_TACTIC_HELP_ACCEPTED, false)
-        if (needsTacticHelp) {
+        showTacticHelp = !preferences.getBoolean(KEY_TACTIC_HELP_ACCEPTED, false)
+        if (showTacticHelp) {
             preferences.edit()
                 .putString(VpnPreferences.SELECTED_PROFILE, StrategyProfiles.DEFAULT_ID)
                 .apply()
@@ -188,48 +347,18 @@ class MainActivity : AppCompatActivity() {
         selectedStrategyIndex =
             StrategyProfiles.options.indexOfFirst { it.id == savedProfile }.coerceAtLeast(0)
 
-        setContent {
-            ObhodTheme {
-                ObhodApp(
-                    vpnRunning = vpnRunning,
-                    starting = starting,
-                    selectedStrategyIndex = selectedStrategyIndex,
-                    onStrategySelected = ::selectStrategy,
-                    onToggle = ::toggleObhod,
-                    showEnableConfirmation = showEnableConfirmation,
-                    enableConfirmationCached = enableConfirmationCached,
-                    onEnableConfirmationDismissed = { showEnableConfirmation = false },
-                    onEnableConfirmationAccepted = {
-                        showEnableConfirmation = false
-                        requestVpnAndStart()
-                    },
-                    showRootInstallConfirmation = showRootInstallConfirmation,
-                    rootInstallSummary = NzapretManager.TRUSTED_RELEASE_SUMMARY,
-                    onRootInstallDismissed = { showRootInstallConfirmation = false },
-                    onRootInstallAccepted = {
-                        showRootInstallConfirmation = false
-                        installTrustedRootModule()
-                    },
-                    showTacticHelp = needsTacticHelp,
-                    onTacticHelpAccepted = ::acceptTacticHelp,
-                    batteryOptimizationIgnored = batteryOptimizationIgnored,
-                    onRequestBatteryOptimization = ::requestBatteryOptimizationExemption,
-                    onExportDiagnosticReport = ::requestDiagnosticReport,
-                    autoSelectionStatus = autoSelectionStatus,
-                    autoSelectionProgress = autoSelectionProgress,
-                    byeByeDpiFullAnalysis = byeByeDpiFullAnalysis,
-                    onByeByeDpiFullAnalysisChanged = ::updateByeByeDpiFullAnalysis,
-                    onRunAutoSelection = ::runAutoSelection,
-                    availableUpdate = availableUpdate,
-                    updateDownloadProgress = updateDownloadProgress,
-                    onRemindUpdateLater = ::remindUpdateLater,
-                    onDownloadUpdate = ::downloadUpdate,
-                    onOpenUpdateGitHub = ::openUpdateGitHub,
-                    onDismissUpdateDownload = ::dismissUpdateDownload
-                )
+        val host = loadGrapeLangUiHost()
+        uiHost = host
+        setContentView(host.createRootView(this, uiBridge))
+        refreshState()
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                AppLog.entries.collect {
+                    uiHost?.updateLogs()
+                }
             }
         }
-        refreshState()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 UpdateInstallFlow.pendingConfirmation.collect {
@@ -247,6 +376,7 @@ class MainActivity : AppCompatActivity() {
                         UpdateDownloader.progress(this@MainActivity)
                     }
                     updateDownloadProgress = progress
+                    pushUiState()
                     if (progress?.stage == UpdateDownloadStage.INSTALLING) {
                         launch(Dispatchers.IO) {
                             UpdateInstallFlow.ensureInstallStarted(this@MainActivity)
@@ -259,6 +389,47 @@ class MainActivity : AppCompatActivity() {
         checkForAppUpdate()
         if (savedInstanceState == null) handleQuickSettingsIntent(intent)
         if (savedInstanceState == null) AppLog.i("UI", "Obhod запущен")
+    }
+
+    private fun loadGrapeLangUiHost(): ObhodUiHostApi {
+        val dexBytes = assets.open("obhod_ui.dex").use { it.readBytes() }
+        val dexLoader = InMemoryDexClassLoader(ByteBuffer.wrap(dexBytes), classLoader)
+        val hostClass = dexLoader.loadClass("com.heaventreat.obhod.gl.ObhodUiHost")
+        return hostClass.getDeclaredConstructor().newInstance() as ObhodUiHostApi
+    }
+
+    private fun pushUiState() {
+        val progress = autoSelectionProgress
+        val download = updateDownloadProgress
+        val stageCode = when (download?.stage) {
+            UpdateDownloadStage.DOWNLOADING -> 1
+            UpdateDownloadStage.INSTALLING -> 2
+            UpdateDownloadStage.FAILED -> 3
+            null -> 0
+        }
+        uiHost?.updateState(
+            vpnRunning = vpnRunning,
+            starting = starting,
+            selectedStrategyIndex = selectedStrategyIndex,
+            batteryOptimizationIgnored = batteryOptimizationIgnored,
+            autoSelectionStatus = autoSelectionStatus,
+            progressTotal = progress?.total ?: 0,
+            progressSuccess = progress?.successful ?: 0,
+            progressFailed = progress?.failed ?: 0,
+            progressCurrent = progress?.currentCandidate,
+            progressFraction = progress?.fraction ?: 0f,
+            progressRunning = progress?.isRunning == true,
+            byeByeDpiFullAnalysis = byeByeDpiFullAnalysis,
+            updateTag = availableUpdate?.tag,
+            downloadStage = stageCode,
+            downloadPercent = download?.percent ?: 0,
+            downloadMessage = download?.message,
+            showEnableConfirmation = showEnableConfirmation,
+            enableConfirmationCached = enableConfirmationCached,
+            showRootInstallConfirmation = showRootInstallConfirmation,
+            rootInstallSummary = NzapretManager.TRUSTED_RELEASE_SUMMARY,
+            showTacticHelp = showTacticHelp
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -316,7 +487,8 @@ class MainActivity : AppCompatActivity() {
     private fun refreshBatteryOptimizationState() {
         val powerManager = getSystemService(PowerManager::class.java)
         batteryOptimizationIgnored = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
-                powerManager.isIgnoringBatteryOptimizations(packageName)
+            powerManager.isIgnoringBatteryOptimizations(packageName)
+        pushUiState()
     }
 
     private fun requestBatteryOptimizationExemption() {
@@ -340,6 +512,7 @@ class MainActivity : AppCompatActivity() {
         VpnPreferences.get(this).edit()
             .putString(VpnPreferences.SELECTED_PROFILE, option.id).apply()
         AppLog.i("UI", "Выбрана стратегия: ${option.title}")
+        pushUiState()
     }
 
     private fun acceptTacticHelp() {
@@ -368,6 +541,7 @@ class MainActivity : AppCompatActivity() {
                     UpdatePreferences.shouldPrompt(this@MainActivity, update.tag, updateLaunchCount)
                 ) {
                     availableUpdate = update
+                    pushUiState()
                 }
             } catch (error: Exception) {
                 AppLog.w("AppUpdate", "Не удалось проверить обновления", error)
@@ -378,6 +552,7 @@ class MainActivity : AppCompatActivity() {
     private fun remindUpdateLater() {
         UpdatePreferences.remindLater(this, updateLaunchCount)
         availableUpdate = null
+        pushUiState()
     }
 
     private fun openUpdateGitHub(update: AppUpdate) {
@@ -385,6 +560,7 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releasePageUrl)))
             UpdatePreferences.dismiss(this, update.tag)
             availableUpdate = null
+            pushUiState()
         } catch (error: ActivityNotFoundException) {
             AppLog.w("AppUpdate", "Не найдено приложение для открытия страницы релиза", error)
             Toast.makeText(this, "Не удалось открыть GitHub", Toast.LENGTH_LONG).show()
@@ -394,7 +570,7 @@ class MainActivity : AppCompatActivity() {
     private fun downloadUpdate(update: AppUpdate) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED
+            PackageManager.PERMISSION_GRANTED
         ) {
             updateNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -444,6 +620,7 @@ class MainActivity : AppCompatActivity() {
             UpdatePreferences.dismiss(this, update.tag)
             availableUpdate = null
             updateDownloadProgress = UpdateDownloadProgress(UpdateDownloadStage.DOWNLOADING, 0)
+            pushUiState()
         } catch (error: Exception) {
             AppLog.e("AppUpdate", "Не удалось начать загрузку APK", error)
             Toast.makeText(this, "Не удалось начать загрузку обновления", Toast.LENGTH_LONG).show()
@@ -458,6 +635,7 @@ class MainActivity : AppCompatActivity() {
             UpdatePreferences.remindLater(this, updateLaunchCount)
         }
         updateDownloadProgress = null
+        pushUiState()
     }
 
     private fun isServiceActive(): Boolean {
@@ -482,7 +660,10 @@ class MainActivity : AppCompatActivity() {
         starting = vpnPrefs.getBoolean(VpnPreferences.STARTING, false)
         lifecycleScope.launch(Dispatchers.IO) {
             val status = currentAutoSelectionStatus()
-            withContext(Dispatchers.Main) { autoSelectionStatus = status }
+            withContext(Dispatchers.Main) {
+                autoSelectionStatus = status
+                pushUiState()
+            }
         }
         autoSelectionProgress = if (selectedProfileId() == StrategyProfiles.BYEBYEDPI_ID) {
             ByeByeDpiManager.progress(this)
@@ -494,6 +675,7 @@ class MainActivity : AppCompatActivity() {
             vpnPrefs.edit().remove(VpnPreferences.LAST_ERROR).apply()
             Toast.makeText(this, error, Toast.LENGTH_LONG).show()
         }
+        pushUiState()
     }
 
     private fun runAutoSelection() {
@@ -509,6 +691,7 @@ class MainActivity : AppCompatActivity() {
             VpnPreferences.get(this).edit()
                 .putBoolean(VpnPreferences.STARTING, true).apply()
             autoSelectionStatus = "Перезапускаю nZAPRET…"
+            pushUiState()
             ContextCompat.startForegroundService(
                 this,
                 Intent(this, ObhodVpnService::class.java)
@@ -524,12 +707,14 @@ class MainActivity : AppCompatActivity() {
                 Toast.LENGTH_LONG
             ).show()
             autoSelectionStatus = "Стратегия будет подобрана при следующем включении"
+            pushUiState()
             return
         }
         starting = true
         VpnPreferences.get(this).edit()
             .putBoolean(VpnPreferences.STARTING, true).apply()
         autoSelectionStatus = "ByeByeDPI: подбираю тактику заново…"
+        pushUiState()
         AppLog.i("UI", "Запуск повторного авто-подбора ByeByeDPI")
         ContextCompat.startForegroundService(
             this,
@@ -543,6 +728,7 @@ class MainActivity : AppCompatActivity() {
         VpnPreferences.get(this).edit()
             .putBoolean(VpnPreferences.BYEBYEDPI_FULL_ANALYSIS, enabled)
             .apply()
+        pushUiState()
     }
 
     private fun toggleObhod() {
@@ -554,19 +740,25 @@ class MainActivity : AppCompatActivity() {
         if (selected?.id == StrategyProfiles.BYEBYEDPI_ID) {
             enableConfirmationCached = ByeByeDpiManager.hasCachedSelection(this)
             showEnableConfirmation = true
+            pushUiState()
         } else {
             lifecycleScope.launch {
                 val installed = withContext(Dispatchers.IO) {
                     NzapretManager.isModuleInstalled()
                 }
-                if (installed) requestVpnAndStart()
-                else showRootInstallConfirmation = true
+                if (installed) {
+                    requestVpnAndStart()
+                } else {
+                    showRootInstallConfirmation = true
+                    pushUiState()
+                }
             }
         }
     }
 
     private fun installTrustedRootModule() {
         autoSelectionStatus = "Установка nZAPRET…"
+        pushUiState()
         lifecycleScope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 NzapretManager.installTrustedModule(applicationContext)
@@ -580,7 +772,7 @@ class MainActivity : AppCompatActivity() {
     private fun requestVpnAndStart() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED
+            PackageManager.PERMISSION_GRANTED
         ) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             return
@@ -597,7 +789,9 @@ class MainActivity : AppCompatActivity() {
         val prepareIntent = VpnService.prepare(this)
         if (prepareIntent != null) {
             vpnPermissionLauncher.launch(prepareIntent)
-        } else startObhod()
+        } else {
+            startObhod()
+        }
     }
 
     private fun startObhod() {
@@ -607,6 +801,7 @@ class MainActivity : AppCompatActivity() {
             .putBoolean(VpnPreferences.STARTING, true)
             .apply()
         starting = true
+        pushUiState()
         AppLog.i("UI", "Запуск обхода: ${option.title}")
         ContextCompat.startForegroundService(this, Intent(this, ObhodVpnService::class.java).apply {
             action = ObhodVpnService.ACTION_START

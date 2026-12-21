@@ -1,0 +1,117 @@
+package com.heaventreat.obhod.gl
+
+import android.content.Context
+import android.graphics.Color
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.method.LinkMovementMethod
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import com.heaventreat.obhod.ui.ObhodUiBridge
+
+class SourceScreen:
+    root: ScrollView
+
+    init(ctx: Context, theme: ObhodTheme, bridge: ObhodUiBridge):
+        val repoUrl = "https://github.com/heavenTreatment/Obhod"
+        val licenseUrl = "https://github.com/heavenTreatment/Obhod/blob/main/LICENSE"
+        val byeByeDpiUrl = "https://github.com/romanvht/ByeByeDPI"
+        val tgProxyUrl = "https://github.com/amurcanov/tg-ws-proxy-android"
+        val nZapretUrl = "https://github.com/nikitos4683/nzapret"
+
+        val scroll = ScrollView(ctx)
+        scroll.setFillViewport(true)
+        self.root = scroll
+
+        val outer = LinearLayout(ctx)
+        outer.setOrientation(LinearLayout.VERTICAL)
+        outer.setGravity(Gravity.CENTER_HORIZONTAL)
+        scroll.addView(outer, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        val col = LinearLayout(ctx)
+        col.setOrientation(LinearLayout.VERTICAL)
+        col.setGravity(Gravity.CENTER_HORIZONTAL)
+        val p16 = UiKit.dp(ctx, 16)
+        col.setPadding(p16, UiKit.dp(ctx, 24), p16, UiKit.dp(ctx, 100))
+        val screenWidthDp = ctx.getResources().getConfiguration().screenWidthDp
+        val maxW = screenWidthDp >= 600 ? UiKit.dp(ctx, 640) : LinearLayout.LayoutParams.MATCH_PARENT
+        outer.addView(col, LinearLayout.LayoutParams(maxW, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        val iconBox = FrameLayout(ctx)
+        val s80 = UiKit.dp(ctx, 80)
+        iconBox.setLayoutParams(LinearLayout.LayoutParams(s80, s80))
+        val iconBg = UiKit.roundedBg(theme.surfaceContainerHigh, UiKit.dpF(ctx, 32.0f), UiKit.withAlpha(theme.outlineVariant, 0.5f), UiKit.dp(ctx, 1))
+        iconBox.setBackground(UiKit.rippleBg(iconBg, UiKit.withAlpha(theme.primary, 0.12f), UiKit.dpF(ctx, 32.0f)))
+        iconBox.setClipToOutline(true)
+        iconBox.setClickable(true)
+        iconBox.setFocusable(true)
+        iconBox.setContentDescription("Открыть GitHub")
+        iconBox.setOnClickListener(|_v| => bridge.onOpenUrl(repoUrl))
+        val ghIcon = UiKit.makeIcon(ctx, bridge.iconGithub(), UiKit.dp(ctx, 40), theme.onSurface)
+        val ghLp = FrameLayout.LayoutParams(UiKit.dp(ctx, 40), UiKit.dp(ctx, 40))
+        ghLp.gravity = Gravity.CENTER
+        iconBox.addView(ghIcon, ghLp)
+        col.addView(iconBox)
+
+        col.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 16)))
+        val appTitle = UiKit.makeText(ctx, "Obhod", 32.0f, theme.onSurface, true, false, -0.02f)
+        appTitle.setGravity(Gravity.CENTER)
+        col.addView(appTitle)
+
+        col.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 10)))
+        val licensePill = UiKit.makeText(ctx, "GNU GPL-3.0-or-later", 13.0f, theme.onSurface, true, false)
+        licensePill.setGravity(Gravity.CENTER)
+        licensePill.setPadding(UiKit.dp(ctx, 16), UiKit.dp(ctx, 8), UiKit.dp(ctx, 16), UiKit.dp(ctx, 8))
+        licensePill.setBackground(UiKit.rippleBg(UiKit.pillBg(theme.surfaceContainerHigh, UiKit.withAlpha(theme.outlineVariant, 0.5f), UiKit.dp(ctx, 1)), UiKit.withAlpha(theme.primary, 0.12f), 9999.0f))
+        licensePill.setClipToOutline(true)
+        licensePill.setClickable(true)
+        licensePill.setFocusable(true)
+        licensePill.setOnClickListener(|_v| => bridge.onOpenUrl(licenseUrl))
+        col.addView(licensePill, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        col.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 8)))
+        val copyTv = UiKit.makeText(ctx, "Copyright © 2026 heavenTreatment · без гарантий", 12.0f, theme.onSurfaceVariant, false, false)
+        copyTv.setGravity(Gravity.CENTER)
+        col.addView(copyTv)
+
+        col.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 22)))
+        val repoBtn = UiKit.makePillButton(ctx, theme, "Репозиторий", bridge.iconGithub(), false, |_v| => bridge.onOpenUrl(repoUrl))
+        val repoLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        repoBtn.setLayoutParams(repoLp)
+        col.addView(repoBtn)
+
+        col.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 18)))
+        val card = LinearLayout(ctx)
+        card.setOrientation(LinearLayout.VERTICAL)
+        val p24 = UiKit.dp(ctx, 24)
+        card.setPadding(p24, p24, p24, p24)
+        card.setBackground(UiKit.roundedBg(theme.surfaceContainerLow, UiKit.dpF(ctx, 32.0f), UiKit.withAlpha(theme.outlineVariant, 0.5f), UiKit.dp(ctx, 1)))
+        card.setClipToOutline(true)
+
+        val sb = SpannableStringBuilder()
+        sb.append("Все способы обхода принадлежат не мне. Все ресурсы обхода принадлежат ")
+        val bStart = sb.length()
+        sb.append("ByeByeDPI")
+        sb.setSpan(UrlClickSpan(bridge, byeByeDpiUrl, theme.onSurface), bStart, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.append(", большая часть обхода Телеграм пренадлежит ")
+        val tStart = sb.length()
+        sb.append("tg-ws-proxy-android")
+        sb.setSpan(UrlClickSpan(bridge, tgProxyUrl, theme.onSurface), tStart, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.append(" (архивировано) и ")
+        val nStart = sb.length()
+        sb.append("nZapret")
+        sb.setSpan(UrlClickSpan(bridge, nZapretUrl, theme.onSurface), nStart, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.append(" для root обхода.")
+
+        val attrTv = UiKit.makeText(ctx, "", 15.0f, theme.onSurfaceVariant, false, false)
+        attrTv.setText(sb)
+        attrTv.setMovementMethod(LinkMovementMethod.getInstance())
+        attrTv.setHighlightColor(Color.TRANSPARENT)
+        attrTv.setLineSpacing(0.0f, 1.3f)
+        card.addView(attrTv)
+        col.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+    fn getView() -> View = self.root

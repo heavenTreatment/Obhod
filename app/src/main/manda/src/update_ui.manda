@@ -1,0 +1,215 @@
+package com.heaventreat.obhod.gl
+
+import android.app.Dialog
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.heaventreat.obhod.ui.ObhodUiBridge
+import java.lang.Runnable
+
+class UpdateBannerView:
+    root: LinearLayout
+    theme: ObhodTheme
+    titleTv: TextView
+    subTv: TextView
+    wavyProgress: WavyProgressView
+    closeBtn: FrameLayout
+
+    init(ctx: Context, theme: ObhodTheme, bridge: ObhodUiBridge):
+        self.theme = theme
+        val container = LinearLayout(ctx)
+        container.setOrientation(LinearLayout.VERTICAL)
+        container.setBackground(UiKit.bottomRoundedBg(theme.surfaceContainerHigh, UiKit.dpF(ctx, 24.0f)))
+        container.setPadding(UiKit.dp(ctx, 16), UiKit.dp(ctx, 14), UiKit.dp(ctx, 16), UiKit.dp(ctx, 16))
+        container.setVisibility(View.GONE)
+        self.root = container
+
+        val topRow = LinearLayout(ctx)
+        topRow.setOrientation(LinearLayout.HORIZONTAL)
+        topRow.setGravity(Gravity.CENTER_VERTICAL)
+
+        val badge = FrameLayout(ctx)
+        val s40 = UiKit.dp(ctx, 40)
+        badge.setLayoutParams(LinearLayout.LayoutParams(s40, s40))
+        badge.setBackground(UiKit.pillBg(theme.primaryContainer))
+        badge.setClipToOutline(true)
+        val dlIcon = UiKit.makeVectorIcon(ctx, M3VectorDrawable.ICON_DOWNLOAD, UiKit.dp(ctx, 20), theme.onPrimaryContainer)
+        val dlLp = FrameLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20))
+        dlLp.gravity = Gravity.CENTER
+        badge.addView(dlIcon, dlLp)
+        topRow.addView(badge)
+
+        topRow.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 12), 0))
+
+        val textCol = LinearLayout(ctx)
+        textCol.setOrientation(LinearLayout.VERTICAL)
+        self.titleTv = UiKit.makeText(ctx, "", 14.0f, theme.onSurface, true, false)
+        self.subTv = UiKit.makeText(ctx, "", 12.0f, theme.onSurfaceVariant, false, false)
+        textCol.addView(self.titleTv)
+        textCol.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 2)))
+        textCol.addView(self.subTv)
+        val textLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
+        topRow.addView(textCol, textLp)
+
+        val closeBtn = FrameLayout(ctx)
+        val s36c = UiKit.dp(ctx, 36)
+        closeBtn.setLayoutParams(LinearLayout.LayoutParams(s36c, s36c))
+        closeBtn.setBackground(UiKit.rippleBg(ColorDrawable(Color.TRANSPARENT), UiKit.withAlpha(theme.primary, 0.12f), 9999.0f))
+        closeBtn.setClipToOutline(true)
+        closeBtn.setClickable(true)
+        closeBtn.setFocusable(true)
+        closeBtn.setContentDescription("Закрыть статус загрузки")
+        closeBtn.setOnClickListener(|_v| => bridge.onDismissUpdateDownload())
+        val closeIv = UiKit.makeVectorIcon(ctx, M3VectorDrawable.ICON_CLOSE, UiKit.dp(ctx, 18), theme.onSurfaceVariant)
+        val closeLp = FrameLayout.LayoutParams(UiKit.dp(ctx, 18), UiKit.dp(ctx, 18))
+        closeLp.gravity = Gravity.CENTER
+        closeBtn.addView(closeIv, closeLp)
+        topRow.addView(closeBtn)
+        self.closeBtn = closeBtn
+
+        container.addView(topRow)
+        container.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 10)))
+
+        self.wavyProgress = WavyProgressView(ctx, theme.primary, theme.surfaceContainerHighest)
+        self.wavyProgress.setLayoutParams(LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiKit.dp(ctx, 14)))
+        container.addView(self.wavyProgress)
+
+    fn update(stage: i32, percent: i32, message: String) -> void:
+        if stage == 0:
+            self.root.setVisibility(View.GONE)
+            return
+        self.root.setVisibility(View.VISIBLE)
+        if stage == 1:
+            self.titleTv.setText("Загружается обновление")
+            self.subTv.setText(message != null ? message : f"{percent}%")
+            self.subTv.setTextColor(self.theme.onSurfaceVariant)
+            self.wavyProgress.setVisibility(View.VISIBLE)
+            self.wavyProgress.setIndeterminateMode(false)
+            self.wavyProgress.setWavy(true)
+            self.wavyProgress.setProgressAnimated((percent as f32) / 100.0f)
+            self.closeBtn.setVisibility(View.VISIBLE)
+        elif stage == 2:
+            self.titleTv.setText("Подготовка установки")
+            self.subTv.setText(message != null ? message : "Сейчас откроется установщик Android")
+            self.subTv.setTextColor(self.theme.onSurfaceVariant)
+            self.wavyProgress.setVisibility(View.VISIBLE)
+            self.wavyProgress.setIndeterminateMode(true)
+            self.closeBtn.setVisibility(View.GONE)
+        else:
+            self.titleTv.setText("Не удалось загрузить обновление")
+            self.subTv.setText(message != null ? message : "Попробуйте скачать APK с GitHub")
+            self.subTv.setTextColor(self.theme.error)
+            self.wavyProgress.setVisibility(View.GONE)
+            self.closeBtn.setVisibility(View.VISIBLE)
+
+    fn getView() -> View = self.root
+
+object UpdatePromptDialogs:
+    static fn show(ctx: Context, theme: ObhodTheme, bridge: ObhodUiBridge, tag: String, onDismiss: Runnable) -> Dialog:
+        val holder = ObhodDialogs.buildDialogCard(ctx, theme, bridge, "")
+        val dlg = holder.dialog
+        val card = holder.card
+
+        val badge = FrameLayout(ctx)
+        val s52 = UiKit.dp(ctx, 52)
+        val bLp = LinearLayout.LayoutParams(s52, s52)
+        bLp.gravity = Gravity.CENTER_HORIZONTAL
+        badge.setLayoutParams(bLp)
+        badge.setBackground(UiKit.pillBg(theme.primaryContainer))
+        badge.setClipToOutline(true)
+        val dlIcon = UiKit.makeVectorIcon(ctx, M3VectorDrawable.ICON_DOWNLOAD, UiKit.dp(ctx, 26), theme.onPrimaryContainer)
+        val dlLp = FrameLayout.LayoutParams(UiKit.dp(ctx, 26), UiKit.dp(ctx, 26))
+        dlLp.gravity = Gravity.CENTER
+        badge.addView(dlIcon, dlLp)
+        card.addView(badge)
+        card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 14)))
+
+        val titleTv = UiKit.makeText(ctx, "Вышло обновление!", 21.0f, theme.onSurface, true, false, -0.01f)
+        titleTv.setGravity(Gravity.CENTER)
+        card.addView(titleTv)
+        card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 10)))
+
+        val bodyTv = UiKit.makeText(ctx, "Для обхода вышло новое обновление. Его можно скачать здесь и сейчас, либо с GitHub.", 14.0f, theme.onSurfaceVariant, false, false)
+        bodyTv.setLineSpacing(0.0f, 1.25f)
+        card.addView(bodyTv)
+        card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 10)))
+
+        val versionTv = UiKit.makeText(ctx, f"Версия {tag}", 11.0f, theme.onSurfaceVariant, true, false, 0.02f)
+        versionTv.setPadding(UiKit.dp(ctx, 10), UiKit.dp(ctx, 4), UiKit.dp(ctx, 10), UiKit.dp(ctx, 4))
+        versionTv.setBackground(UiKit.pillBg(theme.surfaceContainerHighest))
+        versionTv.setClipToOutline(true)
+        val versionLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        versionLp.gravity = Gravity.CENTER_HORIZONTAL
+        card.addView(versionTv, versionLp)
+        card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 16)))
+
+        val dlBtn = LinearLayout(ctx)
+        dlBtn.setOrientation(LinearLayout.HORIZONTAL)
+        dlBtn.setGravity(Gravity.CENTER)
+        dlBtn.setMinimumHeight(UiKit.dp(ctx, 48))
+        dlBtn.setPadding(UiKit.dp(ctx, 18), UiKit.dp(ctx, 12), UiKit.dp(ctx, 18), UiKit.dp(ctx, 12))
+        dlBtn.setBackground(UiKit.rippleBg(UiKit.pillBg(theme.primary), UiKit.withAlpha(theme.onPrimary, 0.14f), 9999.0f))
+        dlBtn.setClipToOutline(true)
+        dlBtn.setClickable(true)
+        dlBtn.setFocusable(true)
+        dlBtn.setOnClickListener(|_v| => {
+            dlg.setOnDismissListener(null)
+            dlg.dismiss()
+            bridge.onDownloadUpdate()
+        })
+        dlBtn.addView(UiKit.makeVectorIcon(ctx, M3VectorDrawable.ICON_DOWNLOAD, UiKit.dp(ctx, 18), theme.onPrimary))
+        dlBtn.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 8), 0))
+        dlBtn.addView(UiKit.makeText(ctx, "Скачать", 14.0f, theme.onPrimary, true, false))
+        dlBtn.setLayoutParams(LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        card.addView(dlBtn)
+        card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 10)))
+
+        val row = LinearLayout(ctx)
+        row.setOrientation(LinearLayout.HORIZONTAL)
+        row.setGravity(Gravity.CENTER_VERTICAL)
+
+        val laterTv = UiKit.makeText(ctx, "Напомнить позже", 13.0f, theme.onSurface, true, false)
+        laterTv.setGravity(Gravity.CENTER)
+        laterTv.setMinimumHeight(UiKit.dp(ctx, 44))
+        laterTv.setPadding(UiKit.dp(ctx, 12), UiKit.dp(ctx, 10), UiKit.dp(ctx, 12), UiKit.dp(ctx, 10))
+        laterTv.setBackground(UiKit.rippleBg(UiKit.pillBg(Color.TRANSPARENT, theme.outlineVariant, UiKit.dp(ctx, 1)), UiKit.withAlpha(theme.primary, 0.10f), 9999.0f))
+        laterTv.setClipToOutline(true)
+        laterTv.setClickable(true)
+        laterTv.setFocusable(true)
+        laterTv.setOnClickListener(|_v| => {
+            dlg.setOnDismissListener(null)
+            dlg.dismiss()
+            bridge.onRemindUpdateLater()
+        })
+        row.addView(laterTv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f))
+        row.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 8), 0))
+
+        val ghBtn = LinearLayout(ctx)
+        ghBtn.setOrientation(LinearLayout.HORIZONTAL)
+        ghBtn.setGravity(Gravity.CENTER)
+        ghBtn.setMinimumHeight(UiKit.dp(ctx, 44))
+        ghBtn.setPadding(UiKit.dp(ctx, 14), UiKit.dp(ctx, 10), UiKit.dp(ctx, 14), UiKit.dp(ctx, 10))
+        ghBtn.setBackground(UiKit.rippleBg(UiKit.pillBg(Color.TRANSPARENT, theme.outlineVariant, UiKit.dp(ctx, 1)), UiKit.withAlpha(theme.primary, 0.10f), 9999.0f))
+        ghBtn.setClipToOutline(true)
+        ghBtn.setClickable(true)
+        ghBtn.setFocusable(true)
+        ghBtn.setOnClickListener(|_v| => {
+            dlg.setOnDismissListener(null)
+            dlg.dismiss()
+            bridge.onOpenUpdateGitHub()
+        })
+        ghBtn.addView(UiKit.makeIcon(ctx, bridge.iconGithub(), UiKit.dp(ctx, 16), theme.primary))
+        ghBtn.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 5), 0))
+        ghBtn.addView(UiKit.makeText(ctx, "GitHub", 13.0f, theme.primary, true, false))
+        row.addView(ghBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        card.addView(row)
+        if onDismiss != null:
+            dlg.setOnDismissListener(|_d| => onDismiss.run())
+        dlg.show()
+        return dlg

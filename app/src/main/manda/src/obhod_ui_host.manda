@@ -1,0 +1,279 @@
+package com.heaventreat.obhod.gl
+
+import android.app.Activity
+import android.app.Dialog
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.view.WindowInsets
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.heaventreat.obhod.ui.ObhodUiBridge
+import com.heaventreat.obhod.ui.ObhodUiHostApi
+
+class ObhodUiHost implements ObhodUiHostApi:
+    activity: Activity
+    bridge: ObhodUiBridge
+    theme: ObhodTheme
+    rootLayout: FrameLayout
+    contentArea: FrameLayout
+    bannerView: UpdateBannerView
+    navBar: ObhodNavigationBar
+    navRail: ObhodNavigationRail
+    homeScreen: HomeScreen
+    logsScreen: LogsScreen
+    sourceScreen: SourceScreen
+    snackbarView: TextView
+    handler: Handler
+    selectedTab: i32
+    useRail: bool
+
+    tacticHelpDlg: TacticHelpDialogController
+    proxyDlg: Dialog
+    enableDlg: Dialog
+    rootInstallDlg: Dialog
+    updateDlg: Dialog
+    lastUpdateTag: String
+
+    init():
+        self.handler = Handler(Looper.getMainLooper())
+        self.selectedTab = 0
+        self.useRail = false
+        self.tacticHelpDlg = null
+        self.proxyDlg = null
+        self.enableDlg = null
+        self.rootInstallDlg = null
+        self.updateDlg = null
+        self.lastUpdateTag = null
+
+    @override
+    fn createRootView(activity: Activity, bridge: ObhodUiBridge) -> View:
+        self.activity = activity
+        self.bridge = bridge
+        val theme = ObhodTheme(activity)
+        self.theme = theme
+
+        val root = FrameLayout(activity)
+        root.setBackgroundColor(theme.background)
+        self.rootLayout = root
+
+        val mainCol = LinearLayout(activity)
+        mainCol.setOrientation(LinearLayout.VERTICAL)
+        root.addView(mainCol, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        self.bannerView = UpdateBannerView(activity, theme, bridge)
+        mainCol.addView(self.bannerView.getView())
+
+        val bodyRow = LinearLayout(activity)
+        bodyRow.setOrientation(LinearLayout.HORIZONTAL)
+        mainCol.addView(bodyRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f))
+
+        val screenWidthDp = activity.getResources().getConfiguration().screenWidthDp
+        self.useRail = screenWidthDp >= 600
+
+        if self.useRail:
+            self.navRail = ObhodNavigationRail(activity, theme, bridge, |idx| => self.selectTab(idx))
+            bodyRow.addView(self.navRail.getView())
+
+        val contentFrame = FrameLayout(activity)
+        self.contentArea = contentFrame
+        bodyRow.addView(contentFrame, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.0f))
+
+        self.homeScreen = HomeScreen(activity, theme, bridge, || => self.openProxyDialog())
+        self.logsScreen = LogsScreen(activity, theme, bridge, || => self.showCopiedToast())
+        self.sourceScreen = SourceScreen(activity, theme, bridge)
+
+        contentFrame.addView(self.homeScreen.getView(), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        contentFrame.addView(self.logsScreen.getView(), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        contentFrame.addView(self.sourceScreen.getView(), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        if !self.useRail:
+            self.navBar = ObhodNavigationBar(activity, theme, bridge, |idx| => self.selectTab(idx))
+            root.addView(ObhodDockFade.create(activity, theme))
+            val navLp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+            navLp.gravity = Gravity.BOTTOM
+            root.addView(self.navBar.getView(), navLp)
+
+        val snack = UiKit.makeText(activity, "Скопировано", 13.0f, theme.onPrimary, true, false)
+        snack.setPadding(UiKit.dp(activity, 18), UiKit.dp(activity, 10), UiKit.dp(activity, 18), UiKit.dp(activity, 10))
+        snack.setBackground(UiKit.pillBg(theme.primary))
+        snack.setClipToOutline(true)
+        snack.setElevation(UiKit.dpF(activity, 6.0f))
+        snack.setVisibility(View.GONE)
+        val snackLp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+        snackLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL
+        snackLp.bottomMargin = UiKit.dp(activity, self.useRail ? 24 : 90)
+        root.addView(snack, snackLp)
+        self.snackbarView = snack
+
+        root.setOnApplyWindowInsetsListener(|v, insets| => {
+            val sysBars = insets.getInsets(WindowInsets.Type.systemBars())
+            v.setPadding(sysBars.left, sysBars.top, sysBars.right, sysBars.bottom)
+            return insets
+        })
+
+        self.selectTab(0)
+        return root
+
+    fn selectTab(index: i32) -> void:
+        self.selectedTab = index
+        self.homeScreen.getView().setVisibility(index == 0 ? View.VISIBLE : View.GONE)
+        self.logsScreen.getView().setVisibility(index == 1 ? View.VISIBLE : View.GONE)
+        self.sourceScreen.getView().setVisibility(index == 2 ? View.VISIBLE : View.GONE)
+        if self.navBar != null:
+            self.navBar.setSelected(index)
+        if self.navRail != null:
+            self.navRail.setSelected(index)
+        if index == 1:
+            self.logsScreen.refresh()
+
+    fn showCopiedToast() -> void:
+        self.snackbarView.setVisibility(View.VISIBLE)
+        self.handler.removeCallbacksAndMessages(null)
+        self.handler.postDelayed(|| => self.hideCopiedToast(), 1800)
+
+    fn hideCopiedToast() -> void:
+        if self.snackbarView != null:
+            self.snackbarView.setVisibility(View.GONE)
+
+    fn openProxyDialog() -> void:
+        if self.proxyDlg != null and self.proxyDlg.isShowing():
+            return
+        self.proxyDlg = ObhodDialogs.showProxyDialog(
+            self.activity,
+            self.theme,
+            self.bridge,
+            || => self.showCopiedToast(),
+            || => self.clearProxyRef()
+        )
+
+    fn clearProxyRef() -> void:
+        self.proxyDlg = null
+
+    fn clearEnableRef() -> void:
+        self.enableDlg = null
+
+    fn clearRootInstallRef() -> void:
+        self.rootInstallDlg = null
+
+    fn clearUpdateRef() -> void:
+        self.updateDlg = null
+
+    @override
+    fn updateState(
+        vpnRunning: bool,
+        starting: bool,
+        selectedStrategyIndex: i32,
+        batteryOptimizationIgnored: bool,
+        autoSelectionStatus: String,
+        progressTotal: i32,
+        progressSuccess: i32,
+        progressFailed: i32,
+        progressCurrent: String,
+        progressFraction: f32,
+        progressRunning: bool,
+        byeByeDpiFullAnalysis: bool,
+        updateTag: String,
+        downloadStage: i32,
+        downloadPercent: i32,
+        downloadMessage: String,
+        showEnableConfirmation: bool,
+        enableConfirmationCached: bool,
+        showRootInstallConfirmation: bool,
+        rootInstallSummary: String,
+        showTacticHelp: bool
+    ) -> void:
+        if self.homeScreen == null:
+            return
+        self.bannerView.update(downloadStage, downloadPercent, downloadMessage)
+        self.homeScreen.update(
+            vpnRunning,
+            starting,
+            selectedStrategyIndex,
+            batteryOptimizationIgnored,
+            autoSelectionStatus,
+            progressTotal,
+            progressSuccess,
+            progressFailed,
+            progressCurrent,
+            progressFraction,
+            progressRunning,
+            byeByeDpiFullAnalysis
+        )
+
+        if showTacticHelp:
+            if self.tacticHelpDlg == null:
+                self.tacticHelpDlg = TacticHelpDialogController(self.activity, self.theme, self.bridge, || => {
+                    self.tacticHelpDlg = null
+                    self.bridge.onTacticHelpAccepted()
+                })
+        elif self.tacticHelpDlg != null:
+            self.tacticHelpDlg.dismiss()
+            self.tacticHelpDlg = null
+
+        if showEnableConfirmation:
+            if self.enableDlg == null:
+                val msg = enableConfirmationCached ? "" : "Выбор стратегии может занять 1-5 минут."
+                self.enableDlg = ObhodDialogs.showConfirm(
+                    self.activity,
+                    self.theme,
+                    self.bridge,
+                    "Включить Обход?",
+                    msg,
+                    "Включить",
+                    "Нет",
+                    || => self.bridge.onEnableConfirmationAccepted(),
+                    || => {
+                        self.clearEnableRef()
+                        self.bridge.onEnableConfirmationDismissed()
+                    },
+                    M3VectorDrawable.ICON_RESTART
+                )
+        elif self.enableDlg != null:
+            self.enableDlg.dismiss()
+            self.enableDlg = null
+
+        if showRootInstallConfirmation:
+            if self.rootInstallDlg == null:
+                self.rootInstallDlg = ObhodDialogs.showConfirm(
+                    self.activity,
+                    self.theme,
+                    self.bridge,
+                    "Установить nZAPRET?",
+                    f"Модуль будет скачан с GitHub и установлен через ksud.\n{rootInstallSummary}",
+                    "Установить",
+                    "Отмена",
+                    || => self.bridge.onRootInstallAccepted(),
+                    || => {
+                        self.clearRootInstallRef()
+                        self.bridge.onRootInstallDismissed()
+                    },
+                    M3VectorDrawable.ICON_DOWNLOAD
+                )
+        elif self.rootInstallDlg != null:
+            self.rootInstallDlg.dismiss()
+            self.rootInstallDlg = null
+
+        val canShowUpdate = updateTag != null and !showTacticHelp and self.proxyDlg == null and !showEnableConfirmation and !showRootInstallConfirmation
+        if canShowUpdate:
+            if self.updateDlg == null or self.lastUpdateTag != updateTag:
+                if self.updateDlg != null:
+                    self.updateDlg.dismiss()
+                self.lastUpdateTag = updateTag
+                self.updateDlg = UpdatePromptDialogs.show(
+                    self.activity,
+                    self.theme,
+                    self.bridge,
+                    updateTag,
+                    || => self.clearUpdateRef()
+                )
+        elif self.updateDlg != null and !canShowUpdate:
+            self.updateDlg.dismiss()
+            self.updateDlg = null
+
+    @override
+    fn updateLogs() -> void:
+        if self.logsScreen != null and self.selectedTab == 1:
+            self.logsScreen.refresh()

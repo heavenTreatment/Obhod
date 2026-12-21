@@ -1,0 +1,589 @@
+package com.heaventreat.obhod.gl
+
+import android.app.Dialog
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.os.Handler
+import android.os.Looper
+import android.text.InputFilter
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.method.LinkMovementMethod
+import android.text.style.ClickableSpan
+import android.text.style.StyleSpan
+import android.view.Gravity
+import android.view.View
+import android.view.View$OnClickListener as OnClickListener
+import android.view.Window
+import android.view.WindowManager
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import com.heaventreat.obhod.ui.ObhodUiBridge
+import java.lang.Runnable
+
+interface StringCallback:
+    fn onValue(value: String) -> void
+
+class DialogHolder:
+    dialog: Dialog
+    card: LinearLayout
+
+    init(dialog: Dialog, card: LinearLayout):
+        self.dialog = dialog
+        self.card = card
+
+class TacticHelpDialogController:
+    dialog: Dialog
+    theme: ObhodTheme
+    ctx: Context
+    bridge: ObhodUiBridge
+    onAccepted: Runnable
+    handler: Handler
+    page: i32
+    secondsRemaining: i32
+    pageLabel: TextView
+    step1: View
+    step2: View
+    cardIconHolder: FrameLayout
+    badgeView: TextView
+    titleView: TextView
+    descView: TextView
+    hintView: TextView
+    backBtn: LinearLayout
+    nextBtn: LinearLayout
+    acceptBtn: LinearLayout
+    acceptIcon: ImageView
+    acceptBtnText: TextView
+    disposed: bool
+
+    init(ctx: Context, theme: ObhodTheme, bridge: ObhodUiBridge, onAccepted: Runnable):
+        self.ctx = ctx
+        self.theme = theme
+        self.bridge = bridge
+        self.onAccepted = onAccepted
+        self.handler = Handler(Looper.getMainLooper())
+        self.page = 0
+        self.secondsRemaining = 5
+        self.disposed = false
+
+        val dlg = Dialog(ctx)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.setCancelable(false)
+        dlg.setCanceledOnTouchOutside(false)
+        val w = dlg.getWindow()
+        if w != null:
+            w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        self.dialog = dlg
+
+        val outer = FrameLayout(ctx)
+        outer.setPadding(UiKit.dp(ctx, 16), UiKit.dp(ctx, 16), UiKit.dp(ctx, 16), UiKit.dp(ctx, 16))
+
+        val card = LinearLayout(ctx)
+        card.setOrientation(LinearLayout.VERTICAL)
+        val p20 = UiKit.dp(ctx, 20)
+        card.setPadding(p20, p20, p20, p20)
+        card.setBackground(UiKit.roundedBg(theme.surfaceContainerHigh, UiKit.dpF(ctx, 32.0f), UiKit.withAlpha(theme.outlineVariant, 0.5f), UiKit.dp(ctx, 1)))
+        card.setElevation(UiKit.dpF(ctx, 12.0f))
+        card.setClipToOutline(true)
+        val cardLp = FrameLayout.LayoutParams(ObhodDialogs.computeCardWidth(ctx, 400), FrameLayout.LayoutParams.WRAP_CONTENT)
+        cardLp.gravity = Gravity.CENTER
+        outer.addView(card, cardLp)
+
+        val headerRow = LinearLayout(ctx)
+        headerRow.setOrientation(LinearLayout.HORIZONTAL)
+        headerRow.setGravity(Gravity.CENTER_VERTICAL)
+
+        val hBadge = FrameLayout(ctx)
+        val s40 = UiKit.dp(ctx, 40)
+        hBadge.setLayoutParams(LinearLayout.LayoutParams(s40, s40))
+        hBadge.setBackground(UiKit.pillBg(theme.primaryContainer))
+        hBadge.setClipToOutline(true)
+        val bookIv = UiKit.makeSmartIcon(ctx, self.bridge, M3VectorDrawable.ICON_BOOK, UiKit.dp(ctx, 20), theme.onPrimaryContainer)
+        val bookLp = FrameLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20))
+        bookLp.gravity = Gravity.CENTER
+        hBadge.addView(bookIv, bookLp)
+        headerRow.addView(hBadge)
+        headerRow.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 12), 0))
+
+        val headerTitle = UiKit.makeText(ctx, "Справка по тактикам", 19.0f, theme.onSurface, true, false, -0.01f)
+        val htLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
+        headerRow.addView(headerTitle, htLp)
+        headerRow.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 8), 0))
+
+        self.pageLabel = UiKit.makeText(ctx, "1/2", 11.0f, theme.onSurfaceVariant, true, false, 0.02f)
+        self.pageLabel.setPadding(UiKit.dp(ctx, 9), UiKit.dp(ctx, 4), UiKit.dp(ctx, 9), UiKit.dp(ctx, 4))
+        self.pageLabel.setBackground(UiKit.pillBg(theme.surfaceContainerHighest))
+        self.pageLabel.setClipToOutline(true)
+        headerRow.addView(self.pageLabel)
+        card.addView(headerRow)
+
+        card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 14)))
+
+        val stepsRow = LinearLayout(ctx)
+        stepsRow.setOrientation(LinearLayout.HORIZONTAL)
+        self.step1 = View(ctx)
+        self.step2 = View(ctx)
+        val s1Lp = LinearLayout.LayoutParams(0, UiKit.dp(ctx, 4), 1.0f)
+        val s2Lp = LinearLayout.LayoutParams(0, UiKit.dp(ctx, 4), 1.0f)
+        s2Lp.leftMargin = UiKit.dp(ctx, 6)
+        stepsRow.addView(self.step1, s1Lp)
+        stepsRow.addView(self.step2, s2Lp)
+        card.addView(stepsRow)
+
+        card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 14)))
+
+        val contentBox = LinearLayout(ctx)
+        contentBox.setOrientation(LinearLayout.VERTICAL)
+        val p16 = UiKit.dp(ctx, 16)
+        contentBox.setPadding(p16, p16, p16, p16)
+        contentBox.setBackground(UiKit.roundedBg(theme.surfaceContainerLow, UiKit.dpF(ctx, 24.0f), UiKit.withAlpha(theme.outlineVariant, 0.45f), UiKit.dp(ctx, 1)))
+        contentBox.setClipToOutline(true)
+
+        val contentHdr = LinearLayout(ctx)
+        contentHdr.setOrientation(LinearLayout.HORIZONTAL)
+        contentHdr.setGravity(Gravity.CENTER_VERTICAL)
+
+        val cBadge = FrameLayout(ctx)
+        cBadge.setLayoutParams(LinearLayout.LayoutParams(s40, s40))
+        cBadge.setBackground(UiKit.pillBg(theme.primary))
+        cBadge.setClipToOutline(true)
+        self.cardIconHolder = cBadge
+        contentHdr.addView(cBadge)
+        contentHdr.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 12), 0))
+
+        val cTitleCol = LinearLayout(ctx)
+        cTitleCol.setOrientation(LinearLayout.VERTICAL)
+        self.titleView = UiKit.makeText(ctx, "", 16.0f, theme.onSurface, true, false)
+        self.badgeView = UiKit.makeText(ctx, "", 12.0f, theme.onSurfaceVariant, false, false)
+        cTitleCol.addView(self.titleView)
+        cTitleCol.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 2)))
+        cTitleCol.addView(self.badgeView)
+        contentHdr.addView(cTitleCol)
+
+        contentBox.addView(contentHdr)
+        contentBox.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 12)))
+        self.descView = UiKit.makeText(ctx, "", 14.0f, theme.onSurfaceVariant, false, false)
+        self.descView.setLineSpacing(0.0f, 1.25f)
+        contentBox.addView(self.descView)
+        card.addView(contentBox)
+
+        card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 16)))
+
+        val footerRow = LinearLayout(ctx)
+        footerRow.setOrientation(LinearLayout.HORIZONTAL)
+        footerRow.setGravity(Gravity.CENTER_VERTICAL)
+
+        self.hintView = UiKit.makeText(ctx, "", 12.0f, theme.onSurfaceVariant, false, false)
+        val hintLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
+        footerRow.addView(self.hintView, hintLp)
+
+        val backBtn = LinearLayout(ctx)
+        backBtn.setOrientation(LinearLayout.HORIZONTAL)
+        backBtn.setGravity(Gravity.CENTER)
+        backBtn.setMinimumHeight(UiKit.dp(ctx, 44))
+        backBtn.setPadding(UiKit.dp(ctx, 12), UiKit.dp(ctx, 10), UiKit.dp(ctx, 14), UiKit.dp(ctx, 10))
+        backBtn.setBackground(UiKit.rippleBg(UiKit.pillBg(Color.TRANSPARENT, theme.outlineVariant, UiKit.dp(ctx, 1)), UiKit.withAlpha(theme.primary, 0.10f), 9999.0f))
+        backBtn.setClipToOutline(true)
+        backBtn.setClickable(true)
+        backBtn.setFocusable(true)
+        backBtn.setOnClickListener(|_v| => self.setPage(0))
+        backBtn.addView(UiKit.makeVectorIcon(ctx, M3VectorDrawable.ICON_ARROW_BACK, UiKit.dp(ctx, 16), theme.onSurface))
+        backBtn.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 5), 0))
+        backBtn.addView(UiKit.makeText(ctx, "Назад", 14.0f, theme.onSurface, true, false))
+        val backLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        backLp.rightMargin = UiKit.dp(ctx, 8)
+        footerRow.addView(backBtn, backLp)
+        self.backBtn = backBtn
+        backBtn.setVisibility(View.GONE)
+
+        val nextBtn = LinearLayout(ctx)
+        nextBtn.setOrientation(LinearLayout.HORIZONTAL)
+        nextBtn.setGravity(Gravity.CENTER)
+        nextBtn.setMinimumHeight(UiKit.dp(ctx, 44))
+        nextBtn.setPadding(UiKit.dp(ctx, 18), UiKit.dp(ctx, 10), UiKit.dp(ctx, 14), UiKit.dp(ctx, 10))
+        nextBtn.setBackground(UiKit.rippleBg(UiKit.pillBg(theme.primary), UiKit.withAlpha(theme.onPrimary, 0.14f), 9999.0f))
+        nextBtn.setClipToOutline(true)
+        nextBtn.setClickable(true)
+        nextBtn.setFocusable(true)
+        nextBtn.setOnClickListener(|_v| => self.setPage(1))
+        nextBtn.addView(UiKit.makeText(ctx, "Далее", 14.0f, theme.onPrimary, true, false))
+        nextBtn.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 5), 0))
+        nextBtn.addView(UiKit.makeVectorIcon(ctx, M3VectorDrawable.ICON_ARROW_FORWARD, UiKit.dp(ctx, 16), theme.onPrimary))
+        footerRow.addView(nextBtn)
+        self.nextBtn = nextBtn
+
+        val acceptBtn = LinearLayout(ctx)
+        acceptBtn.setOrientation(LinearLayout.HORIZONTAL)
+        acceptBtn.setGravity(Gravity.CENTER)
+        acceptBtn.setMinimumHeight(UiKit.dp(ctx, 44))
+        acceptBtn.setPadding(UiKit.dp(ctx, 18), UiKit.dp(ctx, 10), UiKit.dp(ctx, 18), UiKit.dp(ctx, 10))
+        acceptBtn.setClipToOutline(true)
+        acceptBtn.setClickable(true)
+        acceptBtn.setFocusable(true)
+        acceptBtn.setOnClickListener(|_v| => self.handleAccept())
+        self.acceptIcon = UiKit.makeSmartIcon(ctx, self.bridge, M3VectorDrawable.ICON_CHECK, UiKit.dp(ctx, 16), theme.onPrimary)
+        acceptBtn.addView(self.acceptIcon)
+        acceptBtn.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 5), 0))
+        self.acceptBtnText = UiKit.makeText(ctx, "", 14.0f, theme.onPrimary, true, false)
+        acceptBtn.addView(self.acceptBtnText)
+        footerRow.addView(acceptBtn)
+        self.acceptBtn = acceptBtn
+        acceptBtn.setVisibility(View.GONE)
+
+        card.addView(footerRow)
+        dlg.setContentView(outer)
+        dlg.setOnDismissListener(|_d| => self.markDisposed())
+        self.render()
+        dlg.show()
+        self.scheduleTick()
+
+    fn markDisposed() -> void:
+        self.disposed = true
+
+    fn setPage(p: i32) -> void:
+        self.page = p
+        self.render()
+
+    fn handleAccept() -> void:
+        if self.secondsRemaining > 0:
+            return
+        self.disposed = true
+        self.dialog.dismiss()
+        if self.onAccepted != null:
+            self.onAccepted.run()
+
+    fn scheduleTick() -> void:
+        if self.disposed or self.secondsRemaining <= 0:
+            return
+        self.handler.postDelayed(|| => self.onTick(), 1000)
+
+    fn onTick() -> void:
+        if self.disposed:
+            return
+        if self.secondsRemaining > 0:
+            self.secondsRemaining -= 1
+        self.render()
+        if self.secondsRemaining > 0:
+            self.scheduleTick()
+
+    fn render() -> void:
+        val pNum = self.page + 1
+        self.pageLabel.setText(f"{pNum}/2")
+        self.step1.setBackground(UiKit.pillBg(self.theme.primary))
+        self.step2.setBackground(UiKit.pillBg(self.page >= 1 ? self.theme.primary : UiKit.withAlpha(self.theme.outlineVariant, 0.75f)))
+
+        self.cardIconHolder.removeAllViews()
+        val s20 = UiKit.dp(self.ctx, 20)
+        val iconLp = FrameLayout.LayoutParams(s20, s20)
+        iconLp.gravity = Gravity.CENTER
+        if self.page == 0:
+            self.cardIconHolder.addView(UiKit.makeSmartIcon(self.ctx, self.bridge, M3VectorDrawable.ICON_ADMIN, s20, self.theme.onPrimary), iconLp)
+            self.titleView.setText("Zapret Root")
+            self.badgeView.setText("KernelSU модуль")
+            self.descView.setText("Управляет модулем nZAPRET: правила обхода для IPv4/IPv6. Нужен root или DFRoot (инструкция в репозитории проекта).")
+            self.hintView.setVisibility(View.VISIBLE)
+            self.hintView.setText(self.secondsRemaining > 0 ? f"Ознакомьтесь ({self.secondsRemaining} с)" : "Перейдите далее")
+            self.backBtn.setVisibility(View.GONE)
+            self.nextBtn.setVisibility(View.VISIBLE)
+            self.acceptBtn.setVisibility(View.GONE)
+        else:
+            self.cardIconHolder.addView(UiKit.makeIcon(self.ctx, self.bridge.iconShield(), s20, self.theme.onPrimary), iconLp)
+            self.titleView.setText("ByeByeDPI (обычный режим)")
+            self.badgeView.setText("ByeDPI движок")
+            self.descView.setText("Локальный VPN без root автоматически подбирает тактику ByeByeDPI. Рабочая тактика кешируется на 12 часов.")
+            self.hintView.setVisibility(View.GONE)
+            self.backBtn.setVisibility(View.VISIBLE)
+            self.nextBtn.setVisibility(View.GONE)
+            self.acceptBtn.setVisibility(View.VISIBLE)
+            val ready = self.secondsRemaining <= 0
+            self.acceptBtn.setEnabled(ready)
+            val bg = ready ? self.theme.primary : self.theme.surfaceContainerHighest
+            val fg = ready ? self.theme.onPrimary : self.theme.onSurfaceVariant
+            self.acceptBtn.setBackground(UiKit.rippleBg(UiKit.pillBg(bg), UiKit.withAlpha(fg, 0.14f), 9999.0f))
+            self.acceptIcon.setVisibility(ready ? View.VISIBLE : View.GONE)
+            self.acceptBtnText.setTextColor(fg)
+            self.acceptBtnText.setText(ready ? "Принять" : f"Принять ({self.secondsRemaining} с)")
+
+    fn dismiss() -> void:
+        self.disposed = true
+        if self.dialog.isShowing():
+            self.dialog.dismiss()
+
+object ObhodDialogs:
+    static fn computeCardWidth(ctx: Context, maxDp: i32) -> i32:
+        val screenW = ctx.getResources().getDisplayMetrics().widthPixels
+        val available = screenW - UiKit.dp(ctx, 32)
+        val maxW = UiKit.dp(ctx, maxDp)
+        return available < maxW ? available : maxW
+
+    static fn makeDialogPill(ctx: Context, theme: ObhodTheme, label: String, style: i32, onClick: OnClickListener) -> LinearLayout:
+        val row = LinearLayout(ctx)
+        row.setOrientation(LinearLayout.HORIZONTAL)
+        row.setGravity(Gravity.CENTER)
+        row.setMinimumHeight(UiKit.dp(ctx, 44))
+        row.setPadding(UiKit.dp(ctx, 18), UiKit.dp(ctx, 10), UiKit.dp(ctx, 18), UiKit.dp(ctx, 10))
+        row.setClipToOutline(true)
+        row.setClickable(true)
+        row.setFocusable(true)
+        row.setOnClickListener(onClick)
+        if style == 1:
+            row.setBackground(UiKit.rippleBg(UiKit.pillBg(theme.primary), UiKit.withAlpha(theme.onPrimary, 0.14f), 9999.0f))
+            row.addView(UiKit.makeText(ctx, label, 14.0f, theme.onPrimary, true, false))
+        elif style == 2:
+            row.setBackground(UiKit.rippleBg(UiKit.pillBg(Color.TRANSPARENT, theme.outlineVariant, UiKit.dp(ctx, 1)), UiKit.withAlpha(theme.primary, 0.10f), 9999.0f))
+            row.addView(UiKit.makeText(ctx, label, 14.0f, theme.primary, true, false))
+        else:
+            row.setBackground(UiKit.rippleBg(UiKit.pillBg(Color.TRANSPARENT, theme.outlineVariant, UiKit.dp(ctx, 1)), UiKit.withAlpha(theme.primary, 0.10f), 9999.0f))
+            row.addView(UiKit.makeText(ctx, label, 14.0f, theme.onSurface, true, false))
+        return row
+
+    static fn buildDialogCard(ctx: Context, theme: ObhodTheme, bridge: ObhodUiBridge, title: String, iconKind: i32 = 0, scrollable: bool = false) -> DialogHolder:
+        val dlg = Dialog(ctx)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val w = dlg.getWindow()
+        if w != null:
+            w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            if scrollable:
+                w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+                w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        val outer = FrameLayout(ctx)
+        outer.setPadding(UiKit.dp(ctx, 16), UiKit.dp(ctx, 16), UiKit.dp(ctx, 16), UiKit.dp(ctx, 16))
+        val card = LinearLayout(ctx)
+        card.setOrientation(LinearLayout.VERTICAL)
+        val p20 = UiKit.dp(ctx, 20)
+        card.setPadding(p20, p20, p20, p20)
+        card.setBackground(UiKit.roundedBg(theme.surfaceContainerHigh, UiKit.dpF(ctx, 32.0f), UiKit.withAlpha(theme.outlineVariant, 0.5f), UiKit.dp(ctx, 1)))
+        card.setElevation(UiKit.dpF(ctx, 12.0f))
+        card.setClipToOutline(true)
+        val cardLp = FrameLayout.LayoutParams(ObhodDialogs.computeCardWidth(ctx, 400), FrameLayout.LayoutParams.WRAP_CONTENT)
+        cardLp.gravity = Gravity.CENTER
+        if scrollable:
+            val scroll = ScrollView(ctx)
+            scroll.setFillViewport(true)
+            scroll.setClipToPadding(false)
+            scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS)
+            outer.addView(scroll, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            val centerBox = FrameLayout(ctx)
+            centerBox.setLayoutParams(FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+            centerBox.addView(card, cardLp)
+            scroll.addView(centerBox)
+        else:
+            outer.addView(card, cardLp)
+        if title != null and title.length() > 0:
+            if iconKind != 0:
+                val headerRow = LinearLayout(ctx)
+                headerRow.setOrientation(LinearLayout.HORIZONTAL)
+                headerRow.setGravity(Gravity.CENTER_VERTICAL)
+                val badge = FrameLayout(ctx)
+                val s40 = UiKit.dp(ctx, 40)
+                badge.setLayoutParams(LinearLayout.LayoutParams(s40, s40))
+                badge.setBackground(UiKit.pillBg(theme.primaryContainer))
+                badge.setClipToOutline(true)
+                val ic = UiKit.makeSmartIcon(ctx, bridge, iconKind, UiKit.dp(ctx, 20), theme.onPrimaryContainer)
+                val icLp = FrameLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20))
+                icLp.gravity = Gravity.CENTER
+                badge.addView(ic, icLp)
+                headerRow.addView(badge)
+                headerRow.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 12), 0))
+                val titleTv = UiKit.makeText(ctx, title, 19.0f, theme.onSurface, true, false, -0.01f)
+                headerRow.addView(titleTv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f))
+                card.addView(headerRow)
+            else:
+                val titleTv = UiKit.makeText(ctx, title, 20.0f, theme.onSurface, true, false, -0.01f)
+                card.addView(titleTv)
+            card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 14)))
+        dlg.setContentView(outer)
+        return DialogHolder(dlg, card)
+
+    static fn showConfirm(
+        ctx: Context,
+        theme: ObhodTheme,
+        bridge: ObhodUiBridge,
+        title: String,
+        message: String,
+        positiveText: String,
+        negativeText: String,
+        onConfirm: Runnable,
+        onDismiss: Runnable,
+        iconKind: i32 = 0
+    ) -> Dialog:
+        val holder = buildDialogCard(ctx, theme, bridge, title, iconKind)
+        val dlg = holder.dialog
+        val card = holder.card
+        if message != null and message.length() > 0:
+            val msgTv = UiKit.makeText(ctx, message, 14.0f, theme.onSurfaceVariant, false, false)
+            msgTv.setLineSpacing(0.0f, 1.25f)
+            card.addView(msgTv)
+            card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 18)))
+        val actions = LinearLayout(ctx)
+        actions.setOrientation(LinearLayout.HORIZONTAL)
+        actions.setGravity(Gravity.END)
+        if negativeText != null and negativeText.length() > 0:
+            val cancelBtn = ObhodDialogs.makeDialogPill(ctx, theme, negativeText, 0, |_v| => dlg.dismiss())
+            actions.addView(cancelBtn)
+            actions.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 8), 0))
+        val okBtn = ObhodDialogs.makeDialogPill(ctx, theme, positiveText, 1, |_v| => {
+            dlg.setOnDismissListener(null)
+            dlg.dismiss()
+            if onConfirm != null:
+                onConfirm.run()
+        })
+        actions.addView(okBtn)
+        card.addView(actions)
+        if onDismiss != null:
+            dlg.setOnDismissListener(|_d| => onDismiss.run())
+        dlg.show()
+        return dlg
+
+    static fn showProxyDialog(ctx: Context, theme: ObhodTheme, bridge: ObhodUiBridge, onCopied: Runnable, onDismiss: Runnable) -> Dialog:
+        val holder = buildDialogCard(ctx, theme, bridge, "MTProto для Telegram", M3VectorDrawable.ICON_KEY)
+        val dlg = holder.dialog
+        val card = holder.card
+        val host = bridge.proxyHost()
+        val port = f"{bridge.proxyPort()}"
+        val secret = bridge.proxySecret()
+        val connection = f"{host}:{port} — {secret}"
+
+        addProxyRow(ctx, theme, card, "Сервер", host)
+        card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 8)))
+        addProxyRow(ctx, theme, card, "Порт", port)
+        card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 8)))
+        addProxyRow(ctx, theme, card, "Секрет", secret)
+        card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 16)))
+
+        val copyBtn = UiKit.makePillButton(ctx, theme, "Скопировать", bridge.iconCopy(), true, |_v| => {
+            bridge.onCopyText(connection)
+            if onCopied != null:
+                onCopied.run()
+            dlg.dismiss()
+        })
+        copyBtn.setLayoutParams(LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        card.addView(copyBtn)
+        card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 12)))
+
+        val actions = LinearLayout(ctx)
+        actions.setOrientation(LinearLayout.HORIZONTAL)
+        actions.setGravity(Gravity.END)
+        val closeBtn = ObhodDialogs.makeDialogPill(ctx, theme, "Закрыть", 0, |_v| => dlg.dismiss())
+        actions.addView(closeBtn)
+        actions.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 8), 0))
+        val openBtn = ObhodDialogs.makeDialogPill(ctx, theme, "Открыть в Телеграм", 2, |_v| => {
+            bridge.onOpenUrl(bridge.proxyLink())
+            dlg.dismiss()
+        })
+        actions.addView(openBtn)
+        card.addView(actions)
+
+        if onDismiss != null:
+            dlg.setOnDismissListener(|_d| => onDismiss.run())
+        dlg.show()
+        return dlg
+
+    static fn addProxyRow(ctx: Context, theme: ObhodTheme, parent: LinearLayout, label: String, value: String) -> void:
+        val field = LinearLayout(ctx)
+        field.setOrientation(LinearLayout.VERTICAL)
+        val p14 = UiKit.dp(ctx, 14)
+        field.setPadding(p14, UiKit.dp(ctx, 10), p14, UiKit.dp(ctx, 10))
+        field.setBackground(UiKit.roundedBg(theme.surfaceContainerHighest, UiKit.dpF(ctx, 18.0f), UiKit.withAlpha(theme.outlineVariant, 0.45f), UiKit.dp(ctx, 1)))
+        field.setClipToOutline(true)
+        field.addView(UiKit.makeText(ctx, label, 11.0f, theme.onSurfaceVariant, false, false))
+        field.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 3)))
+        val valueTv = UiKit.makeText(ctx, value, 14.0f, theme.onSurface, false, true)
+        valueTv.setSingleLine(false)
+        valueTv.setMaxLines(3)
+        valueTv.setHorizontallyScrolling(false)
+        valueTv.setLineSpacing(0.0f, 1.2f)
+        field.addView(valueTv)
+        parent.addView(field, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+    static fn showDiagnosticExportDialog(ctx: Context, theme: ObhodTheme, bridge: ObhodUiBridge, onExport: StringCallback) -> Dialog:
+        val holder = buildDialogCard(ctx, theme, bridge, "Сохранить отчет?", M3VectorDrawable.ICON_SAVE, true)
+        val dlg = holder.dialog
+        val card = holder.card
+
+        val body = SpannableStringBuilder()
+        body.append("В отчет войдут версия приложения и устройства, тип сети, результаты калибровки, статистика подключений и журнал приложения. Статистика включает профили, длительность сеансов, смены сети, состояния ядра и классифицированные сетевые ошибки. Журнал может содержать домены, IP-адреса и параметры соединений.\n\nПри указании оператора / региона, они также войдут в отчет. Важно понимать, что указывать такую информацию для других не рекомендуется, как и отправлять кому-то отчет вне нужды. Логи потребовать может ")
+        val boldStart = body.length()
+        body.append("лишь разработчик ")
+        val linkStart = body.length()
+        body.append("skytr1x")
+        val linkEnd = body.length()
+        body.setSpan(StyleSpan(Typeface.BOLD), boldStart, linkEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        body.setSpan(UrlClickSpan(bridge, "https://t.me/skytr1x", theme.primary), linkStart, linkEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        body.append(" и лишь с ")
+        val consentStart = body.length()
+        body.append("вашего согласия")
+        body.setSpan(StyleSpan(Typeface.BOLD), consentStart, body.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        body.append(" для внесения правок.")
+
+        val bodyTv = UiKit.makeText(ctx, "", 13.0f, theme.onSurfaceVariant, false, false)
+        bodyTv.setText(body)
+        bodyTv.setMovementMethod(LinkMovementMethod.getInstance())
+        bodyTv.setHighlightColor(Color.TRANSPARENT)
+        bodyTv.setLineSpacing(0.0f, 1.22f)
+        card.addView(bodyTv)
+        card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 14)))
+
+        val input = EditText(ctx)
+        input.setHint("Оператор / регион (необязательно)")
+        input.setHintTextColor(UiKit.withAlpha(theme.onSurfaceVariant, 0.65f))
+        input.setTextColor(theme.onSurface)
+        input.setTextSize(14.0f)
+        input.setSingleLine(true)
+        input.setPadding(UiKit.dp(ctx, 14), UiKit.dp(ctx, 12), UiKit.dp(ctx, 14), UiKit.dp(ctx, 12))
+        input.setBackground(UiKit.roundedBg(theme.surfaceContainerHighest, UiKit.dpF(ctx, 18.0f), UiKit.withAlpha(theme.outlineVariant, 0.7f), UiKit.dp(ctx, 1)))
+        input.setClipToOutline(true)
+        val filters = [InputFilter.LengthFilter(80)]
+        input.setFilters(filters)
+        card.addView(input)
+
+        card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 6)))
+        card.addView(UiKit.makeText(ctx, "Заполняется вручную; геолокация не используется.", 11.0f, theme.onSurfaceVariant, false, false))
+        card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 16)))
+
+        val actions = LinearLayout(ctx)
+        actions.setOrientation(LinearLayout.HORIZONTAL)
+        actions.setGravity(Gravity.END)
+        val cancelBtn = ObhodDialogs.makeDialogPill(ctx, theme, "Отмена", 0, |_v| => dlg.dismiss())
+        actions.addView(cancelBtn)
+        actions.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 8), 0))
+
+        val pickBtn = ObhodDialogs.makeDialogPill(ctx, theme, "Выбрать место", 1, |_v| => {
+            val region = input.getText().toString().trim()
+            dlg.dismiss()
+            if onExport != null:
+                onExport.onValue(region)
+        })
+        actions.addView(pickBtn)
+        card.addView(actions)
+        dlg.show()
+        return dlg
+
+class UrlClickSpan extends ClickableSpan:
+    bridge: ObhodUiBridge
+    url: String
+    color: i32
+
+    init(bridge: ObhodUiBridge, url: String, color: i32):
+        super()
+        self.bridge = bridge
+        self.url = url
+        self.color = color
+
+    @override
+    fn onClick(widget: View) -> void:
+        val _ = widget
+        self.bridge.onOpenUrl(self.url)
+
+    @override
+    fn updateDrawState(ds: TextPaint) -> void:
+        ds.setColor(self.color)
+        ds.setUnderlineText(true)
+        ds.setFakeBoldText(true)

@@ -5,7 +5,6 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 val localSigningFile = rootProject.file("keystore.properties")
@@ -85,10 +84,6 @@ android {
         }
         debug {
         }
-    }
-
-    buildFeatures {
-        compose = true
     }
 
     externalNativeBuild {
@@ -185,19 +180,50 @@ val rustBuildTasks = rustTargets.map { (name, target, abi, clangName) ->
 val buildTelegramRust = tasks.register("buildTelegramRust") {
     dependsOn(rustBuildTasks)
 }
+val grapeLangDir = file("src/main/manda")
+val grapeLangAssetsDir = layout.buildDirectory.dir("generated/grapelang/assets")
+val grapeLangDexFile = grapeLangAssetsDir.get().file("obhod_ui.dex").asFile
+
+android.sourceSets.getByName("main").assets.srcDir(grapeLangAssetsDir.get().asFile)
+
+val buildGrapeLangUi = tasks.register<Exec>("buildGrapeLangUi") {
+    val sdkDir = androidComponents.sdkComponents.sdkDirectory.get().asFile
+    val androidJar = listOf(
+        sdkDir.resolve("platforms/android-37.0/android.jar"),
+        sdkDir.resolve("platforms/android-37/android.jar"),
+        sdkDir.resolve("platforms/android-36/android.jar")
+    ).firstOrNull { it.isFile }
+        ?: throw GradleException("android.jar not found in ${sdkDir.resolve("platforms")}")
+
+    val osName = System.getProperty("os.name").lowercase()
+    val archName = System.getProperty("os.arch").lowercase()
+    val mandaBinName = when {
+        osName.contains("win") -> "manda-windows-x86_64.exe"
+        archName.contains("aarch64") || archName.contains("arm64") -> "manda-linux-aarch64"
+        else -> "manda-linux-x86_64"
+    }
+    val mandaBin = rootProject.file("other_sources/GrapeBundle-b5ad29/bin/$mandaBinName")
+
+    workingDir(grapeLangDir)
+    environment("MANDA_ANDROID_JAR", androidJar.absolutePath)
+    commandLine(mandaBin.absolutePath, "build")
+    inputs.files(
+        fileTree(grapeLangDir.resolve("src")),
+        grapeLangDir.resolve("manda.kdl"),
+        grapeLangDir.resolve("stubs/obhod_bridge.mstub")
+    )
+    outputs.file(grapeLangDexFile)
+}
+
 tasks.named("preBuild").configure {
     dependsOn(buildTelegramRust)
+    dependsOn(buildGrapeLangUi)
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.material3:material3:1.5.0")
-    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.activity:activity-ktx:1.13.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

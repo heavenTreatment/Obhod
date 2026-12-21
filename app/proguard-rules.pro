@@ -10,3 +10,6 @@
 -keep class com.heaventreat.obhod.bridge.NativeBridge$* { *; }
 -keep class com.sun.jna.** { *; }
 -dontwarn com.sun.jna.**
+-keep interface com.heaventreat.obhod.ui.ObhodUiHostApi { *; }
+-keep interface com.heaventreat.obhod.ui.ObhodUiBridge { *; }
+-keep class * implements com.heaventreat.obhod.ui.ObhodUiBridge { *; }
