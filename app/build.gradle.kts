@@ -100,7 +100,14 @@ android {
 
     packaging {
         resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += listOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "/META-INF/*.version",
+                "/META-INF/com/android/build/gradle/app-metadata.properties",
+                "/META-INF/version-control-info.textproto",
+                "/DebugProbesKt.bin",
+                "/kotlin/**"
+            )
         }
     }
 }
@@ -181,10 +188,10 @@ val buildTelegramRust = tasks.register("buildTelegramRust") {
     dependsOn(rustBuildTasks)
 }
 val grapeLangDir = file("src/main/manda")
-val grapeLangAssetsDir = layout.buildDirectory.dir("generated/grapelang/assets")
-val grapeLangDexFile = grapeLangAssetsDir.get().file("obhod_ui.dex").asFile
-
-android.sourceSets.getByName("main").assets.srcDir(grapeLangAssetsDir.get().asFile)
+// Prebuilt UI dex is checked in under src/main/assets/obhod_ui.dex and used by
+// regular builds. This task only regenerates it when GrapeLang sources and the
+// GrapeBundle compiler are available (not part of preBuild).
+val grapeLangPrebuiltDexFile = file("src/main/assets/obhod_ui.dex")
 
 val buildGrapeLangUi = tasks.register<Exec>("buildGrapeLangUi") {
     val sdkDir = androidComponents.sdkComponents.sdkDirectory.get().asFile
@@ -212,17 +219,15 @@ val buildGrapeLangUi = tasks.register<Exec>("buildGrapeLangUi") {
         grapeLangDir.resolve("manda.kdl"),
         grapeLangDir.resolve("stubs/obhod_bridge.mstub")
     )
-    outputs.file(grapeLangDexFile)
+    outputs.file(grapeLangPrebuiltDexFile)
 }
 
 tasks.named("preBuild").configure {
     dependsOn(buildTelegramRust)
-    dependsOn(buildGrapeLangUi)
 }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.19.1")
-    implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.13.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

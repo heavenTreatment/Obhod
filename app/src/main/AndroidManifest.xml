@@ -18,7 +18,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:label="Obhod"
         android:supportsRtl="true"
-        android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
+        android:theme="@style/Theme.Obhod">
 
         <activity
             android:name=".ui.MainActivity"

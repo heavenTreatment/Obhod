@@ -1,6 +1,6 @@
 project "ObhodUi" version="1.0.0" {
     sources "src"
     stubs "stubs/obhod_bridge.mstub"
-    output "../../../build/generated/grapelang/assets/obhod_ui.dex"
+    output "../assets/obhod_ui.dex"
     contracts "guard"
 }
