@@ -202,7 +202,7 @@ val buildGrapeLangUi = tasks.register<Exec>("buildGrapeLangUi") {
         archName.contains("aarch64") || archName.contains("arm64") -> "manda-linux-aarch64"
         else -> "manda-linux-x86_64"
     }
-    val mandaBin = rootProject.file("other_sources/GrapeBundle-b5ad29/bin/$mandaBinName")
+    val mandaBin = rootProject.file("other_sources/GrapeBundle-f72e94/bin/$mandaBinName")
 
     workingDir(grapeLangDir)
     environment("MANDA_ANDROID_JAR", androidJar.absolutePath)
