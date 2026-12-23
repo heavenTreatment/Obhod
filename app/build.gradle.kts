@@ -40,7 +40,7 @@ android {
         targetSdk = 37
         ndkVersion = "27.2.12479018"
         versionCode = 2
-        versionName = "2.3"
+        versionName = "2.3.1"
     }
 
     splits {
