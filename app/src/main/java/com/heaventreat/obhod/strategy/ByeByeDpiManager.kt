@@ -483,7 +483,7 @@ internal object ByeByeDpiManager {
     ): AutoStrategyProbe.ProbeReport {
         stopEngine(context)
         val port = freePort()
-        val args = listOf("byedpi", "--ip", "127.0.0.1", "--port", port.toString()) + candidate.arguments
+        val args = listOf("byedpi", "--ip", "127.0.0.1", "--port", port.toString()) + candidate.probeArguments
         val intent = Intent(context, ByeDpiEngineService::class.java)
             .setAction(ByeDpiEngineService.ACTION_START)
             .putExtra(ByeDpiEngineService.EXTRA_ARGS, args.toTypedArray())

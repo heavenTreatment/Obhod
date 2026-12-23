@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "requests": 2,
   "timeout_ms": 5000,
   "concurrency": 6,

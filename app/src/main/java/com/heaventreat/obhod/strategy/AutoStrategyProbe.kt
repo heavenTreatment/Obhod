@@ -32,7 +32,12 @@ internal object AutoStrategyProbe {
         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
 
-    data class Candidate(val id: String, val cost: Int, val arguments: List<String>)
+    data class Candidate(
+        val id: String,
+        val cost: Int,
+        val arguments: List<String>,
+        val probeArguments: List<String>
+    )
 
     data class Config(
         val version: Int,
@@ -89,11 +94,9 @@ internal object AutoStrategyProbe {
         }
         require(desyncHosts.isNotEmpty()) { "autotest.json has no desync hosts" }
         val candidates = rawCandidates.mapIndexed { index, raw ->
-            val arguments = scopeCandidateArguments(
-                shellWords(raw.replace("{sni}", "google.com")),
-                desyncHosts
-            )
-            Candidate("byedpi-%02d".format(index + 1), index + 1, arguments)
+            val arguments = shellWords(raw.replace("{sni}", "google.com"))
+            val probeArguments = scopeCandidateArguments(arguments, desyncHosts)
+            Candidate("byedpi-%02d".format(index + 1), index + 1, arguments, probeArguments)
         }
         require(candidates.isNotEmpty()) { "ByeByeDPI strategy list is empty" }
         return Config(
