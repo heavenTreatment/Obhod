@@ -92,7 +92,6 @@ internal object NetworkCalibrator {
     )
     private const val DNS_CONTROL_HOST = "gateway.discord.gg"
 
-    // returns calibration
     fun resolve(context: Context, networkKey: String, network: Network?): Result {
         if (network == null || networkKey.isBlank() || networkKey == "default") {
             return Result(

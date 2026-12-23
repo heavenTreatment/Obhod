@@ -22,8 +22,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-// um, i don't actually know if it really work how i want, but i'm sure there
-// is problem with initialization of install manager of what is that called.
 internal object UpdateInstallFlow {
     private const val TAG = "AppUpdate"
     private const val STATUS_ACTION = "com.heaventreat.obhod.UPDATE_INSTALL_STATUS"
@@ -139,11 +137,15 @@ internal object UpdateInstallFlow {
             ?: throw IOException("Invalid update release tag: $tag")
         val apkVersion = ReleaseVersion.parse(apkVersionName.orEmpty())
             ?: throw IOException("APK version does not match the release tag")
-        require(apkVersion == expectedVersion) {
+        require(!apkVersion.hasWildcard()) { "APK version must not contain wildcards" }
+        require(expectedVersion.matches(apkVersion)) {
             "APK version $apkVersionName does not match $tag"
         }
         val installedVersion = installedVersionName?.let(ReleaseVersion::parse)
             ?: throw IOException("Installed application version is invalid")
+        require(!installedVersion.hasWildcard()) {
+            "Installed application version must not contain wildcards"
+        }
         require(apkVersion > installedVersion) { "Downloaded APK is not newer than the installed app" }
     }
 

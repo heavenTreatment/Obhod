@@ -33,7 +33,6 @@ class ObhodUiHost implements ObhodUiHostApi:
     tacticHelpDialog: TacticHelpDialogController
     proxyDialog: Dialog
     enableDialog: Dialog
-    rootInstallDialog: Dialog
     updateDialog: Dialog
     lastUpdateTag: String
 
@@ -44,7 +43,6 @@ class ObhodUiHost implements ObhodUiHostApi:
         self.tacticHelpDialog = null
         self.proxyDialog = null
         self.enableDialog = null
-        self.rootInstallDialog = null
         self.updateDialog = null
         self.lastUpdateTag = null
 
@@ -155,9 +153,6 @@ class ObhodUiHost implements ObhodUiHostApi:
     fn clearEnableRef() -> void:
         self.enableDialog = null
 
-    fn clearRootInstallRef() -> void:
-        self.rootInstallDialog = null
-
     fn clearUpdateRef() -> void:
         self.updateDialog = null
 
@@ -181,8 +176,6 @@ class ObhodUiHost implements ObhodUiHostApi:
         downloadMessage: String,
         showEnableConfirmation: bool,
         enableConfirmationCached: bool,
-        showRootInstallConfirmation: bool,
-        rootInstallSummary: String,
         showTacticHelp: bool
     ) -> void:
         if self.homeScreen == null:
@@ -235,29 +228,7 @@ class ObhodUiHost implements ObhodUiHostApi:
             self.enableDialog.dismiss()
             self.enableDialog = null
 
-        if showRootInstallConfirmation:
-            if self.rootInstallDialog == null:
-                self.rootInstallDialog = ObhodDialogs.showConfirm(
-                    self.activity,
-                    self.theme,
-                    self.bridge,
-                    "Установить nZAPRET?",
-                    f"Модуль будет скачан с GitHub и установлен через ksud.\n{rootInstallSummary}",
-                    "Установить",
-                    "Отмена",
-                    || => self.bridge.onRootInstallAccepted(),
-                    || => {
-                        self.clearRootInstallRef()
-                        self.bridge.onRootInstallDismissed()
-                    },
-                    M3VectorDrawable.ICON_DOWNLOAD
-                )
-        elif self.rootInstallDialog != null:
-            self.rootInstallDialog.dismiss()
-            self.rootInstallDialog = null
-
-        # Диалог обновления показываем только когда не открыты другие модальные окна.
-        val canShowUpdate = updateTag != null and !showTacticHelp and self.proxyDialog == null and !showEnableConfirmation and !showRootInstallConfirmation
+        val canShowUpdate = updateTag != null and !showTacticHelp and self.proxyDialog == null and !showEnableConfirmation
         if canShowUpdate:
             if self.updateDialog == null or self.lastUpdateTag != updateTag:
                 if self.updateDialog != null:

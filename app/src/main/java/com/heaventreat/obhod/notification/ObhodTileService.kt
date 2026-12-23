@@ -12,13 +12,10 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import androidx.core.content.ContextCompat
-import com.heaventreat.obhod.strategy.StrategyProfiles
 import com.heaventreat.obhod.ui.QuickSettingsIntent
 import com.heaventreat.obhod.vpn.service.ObhodVpnService
 import com.heaventreat.obhod.vpn.VpnPreferences
 
-// FIXME: tile isn't working properly and ISN'T dynamic
-// how it needs to be
 class ObhodTileService : TileService() {
     private var preferenceListenerRegistered = false
     private var stateReceiverRegistered = false
@@ -89,25 +86,6 @@ class ObhodTileService : TileService() {
             }.onFailure { updateTileState() }
             return
         }
-        val kernelMode = prefs.getString(
-            VpnPreferences.SELECTED_PROFILE,
-            StrategyProfiles.DEFAULT_ID
-        ) == StrategyProfiles.ROOT_ID
-        if (kernelMode) {
-            ObhodNotifications.markStarting(this)
-            val started = runCatching {
-                ContextCompat.startForegroundService(
-                    this,
-                    Intent(this, ObhodVpnService::class.java)
-                        .setAction(ObhodVpnService.ACTION_START)
-                )
-            }.isSuccess
-            if (started) {
-                updateTileState()
-                return
-            }
-            prefs.edit().putBoolean(VpnPreferences.STARTING, false).apply()
-        }
         val activityIntent = QuickSettingsIntent.createIntent(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startActivityAndCollapse(
@@ -125,25 +103,18 @@ class ObhodTileService : TileService() {
         updateTileState()
     }
 
-    // FIXME: yeah that's what i meant to fix 60 lines early
     private fun updateTileState() {
         val prefs = VpnPreferences.get(this)
         val running = prefs.getBoolean(VpnPreferences.RUNNING, false)
         val starting = prefs.getBoolean(VpnPreferences.STARTING, false)
         val active = running || starting
-        val kernelMode = prefs.getString(
-            VpnPreferences.SELECTED_PROFILE,
-            StrategyProfiles.DEFAULT_ID
-        ) == StrategyProfiles.ROOT_ID
         qsTile?.apply {
             state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             label = if (active) "Обход включён" else "Обход выключен"
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                 subtitle = when {
                     starting -> "Запуск…"
-                    running && kernelMode -> "nZAPRET (root)"
                     running -> "Включён"
-                    kernelMode -> "nZAPRET: нужен root"
                     else -> "Нажмите, чтобы включить"
                 }
             }

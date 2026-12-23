@@ -20,7 +20,6 @@ class SourceScreen:
         val licenseUrl = "https://github.com/heavenTreatment/Obhod/blob/main/LICENSE"
         val byeByeDpiUrl = "https://github.com/romanvht/ByeByeDPI"
         val tgProxyUrl = "https://github.com/amurcanov/tg-ws-proxy-android"
-        val nZapretUrl = "https://github.com/nikitos4683/nzapret"
 
         val scroll = ScrollView(ctx)
         scroll.setFillViewport(true)
@@ -100,11 +99,7 @@ class SourceScreen:
         val telegramProxyStart = attribution.length()
         attribution.append("tg-ws-proxy-android")
         attribution.setSpan(UrlClickSpan(bridge, tgProxyUrl, theme.onSurface), telegramProxyStart, attribution.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        attribution.append(" (архивировано) и ")
-        val nZapretStart = attribution.length()
-        attribution.append("nZapret")
-        attribution.setSpan(UrlClickSpan(bridge, nZapretUrl, theme.onSurface), nZapretStart, attribution.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        attribution.append(" для root обхода.")
+        attribution.append(" (архивировано).")
 
         val attributionView = UiKit.makeText(ctx, "", 15.0f, theme.onSurfaceVariant, false, false)
         attributionView.setText(attribution)

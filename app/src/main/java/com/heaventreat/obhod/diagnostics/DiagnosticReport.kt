@@ -83,7 +83,6 @@ internal object DiagnosticReport {
             var closed = false
         }
 
-        // state
         val sessions = mutableListOf<MutableSession>()
         var current: MutableSession? = null
         var startRequests = 0
@@ -101,7 +100,6 @@ internal object DiagnosticReport {
             return session
         }
 
-        // parse
         entries.forEach { entry ->
             val message = entry.message
             when {
@@ -162,7 +160,6 @@ internal object DiagnosticReport {
             }
         }
 
-        // measure
         val startupDurations = sessions.mapNotNull { session ->
             val started = session.startedElapsedMs ?: return@mapNotNull null
             (started - session.requestedElapsedMs).takeIf { it >= 0L }
@@ -173,7 +170,6 @@ internal object DiagnosticReport {
             (stopped - started).takeIf { it >= 0L }
         }
         val now = SystemClock.elapsedRealtime()
-        // report
         val sessionReports = sessions.map { session ->
             val isCurrent = session === current && !session.closed
             val activeDuration = if (
@@ -212,7 +208,6 @@ internal object DiagnosticReport {
             )
         }
 
-        // result
         return ConnectionHistorySummary(
             currentState = when {
                 vpnStarting -> "запускается"
@@ -263,9 +258,7 @@ internal object DiagnosticReport {
         return TransferTestSummary(config, repetitions, results)
     }
 
-    // format
     fun format(data: DiagnosticReportData): String = buildString {
-        // header
         appendLine("Обход - диагностический отчёт")
         appendLine("Создан: ${data.generatedAt.reportSafe()}")
         appendLine("Версия приложения: ${data.appVersion.reportSafe()}")
@@ -281,7 +274,6 @@ internal object DiagnosticReport {
         appendLine("Интерпретация DNS: ${dnsInterpretation(data.dnsComparison)}")
         appendLine("Выбранный профиль: ${data.selectedProfile.reportSafe()}")
 
-        // history
         val connectionHistory = connectionHistory(
             entries = data.connectionEntries,
             vpnRunning = data.vpnRunning,
@@ -354,7 +346,6 @@ internal object DiagnosticReport {
                     "Вместе с журналом эти данные помогают идентифицировать вашу сеть, поэтому " +
                     "просмотрите файл перед отправкой."
         )
-        // selftest
         val selfTest = data.selfTest
         if (selfTest == null) {
             appendLine("Проверка передачи данных: не запускалась")
@@ -396,7 +387,6 @@ internal object DiagnosticReport {
                 }
             }
         }
-        // footer
         appendLine()
         appendLine("Отчёт создаётся только по запросу и сохраняется в выбранное вами место.")
         appendLine(
@@ -410,7 +400,6 @@ internal object DiagnosticReport {
         )
         appendLine("Разные DNS-ответы и неудачный TLS-пробник сами по себе не доказывают подмену DNS или тип блокировки.")
         appendLine("Пропускная способность измеряется только самотестом для четырёх фиксированных HTTPS-сервисов.")
-        // logs
         if (data.logs.isNotEmpty()) {
             appendLine()
             appendLine("Журнал приложения (${data.logs.size} записей):")

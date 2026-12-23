@@ -23,7 +23,6 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import org.json.JSONObject
 
-// low level site checking (or tf even is that after 2.0)
 internal object AutoStrategyProbe {
     private const val MAX_REDIRECTS = 3
     private const val MAX_HTTP_LINE_BYTES = 8192
@@ -69,7 +68,6 @@ internal object AutoStrategyProbe {
         val eofReached: Boolean
     )
 
-    // reads strategies and sites
     fun loadConfig(context: Context): Config {
         val settings = context.assets.open("strategies/autotest.json")
             .bufferedReader().use { it.readText() }
@@ -413,8 +411,6 @@ internal object AutoStrategyProbe {
         val eofReached: Boolean
     )
 
-    // opens TCP, makes tls something and reading http answer
-    // that's how it's supposed to work in my mind but yeah, i guess
     private fun executeHttpsRequest(
         proxyPort: Int?,
         host: String,

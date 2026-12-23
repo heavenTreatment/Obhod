@@ -100,7 +100,6 @@ internal data class TransferTestSummary(
     }
 }
 
-// self test
 internal object ConnectivitySelfTest {
     private const val SOCKS_PORT = 10800
     private const val MAX_HTTP_LINE_BYTES = 8192
@@ -159,7 +158,6 @@ internal object ConnectivitySelfTest {
         )
         return queries.flatMap { query ->
             ensureNotInterrupted()
-            // The resolver binds its DoH socket to this physical network before this callback.
             val response = DnsOverHttpsResolver.resolve(query, network) { true }
                 ?: return@flatMap emptyList()
             ensureNotInterrupted()
@@ -207,7 +205,6 @@ internal object ConnectivitySelfTest {
         network: Network?,
         attempt: Int
     ): TransferTestResult {
-        // setup
         val startedAtNanos = System.nanoTime()
         val addresses = network?.let { resolveAddresses(target.host, it) }.orEmpty()
         val dohResolveMs = elapsedMs(startedAtNanos)
@@ -217,7 +214,6 @@ internal object ConnectivitySelfTest {
         val tlsHandshakeMs = AtomicLong(-1)
         val transferMs = AtomicLong(-1)
         val httpStatus = AtomicInteger(-1)
-        // guard
         if (address == null) {
             return result(
                 target,
@@ -238,7 +234,6 @@ internal object ConnectivitySelfTest {
         val executor = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "obhod-transfer-test").apply { isDaemon = true }
         }
-        // run
         val future = executor.submit<TransferTestResult> {
             try {
                 transfer(
@@ -308,7 +303,6 @@ internal object ConnectivitySelfTest {
             }
         }
 
-        // result
         return try {
             future.get(
                 (config.hostTimeoutSeconds * 1000L - elapsedMs(startedAtNanos)).coerceAtLeast(1),
@@ -343,8 +337,6 @@ internal object ConnectivitySelfTest {
         }
     }
 
-    // completes socks5 connect, tls handshake, https request and counts bites
-    // Выполняет SOCKS5 CONNECT, TLS-рукопожатие, HTTP-запрос и подсчёт байт тела.
     private fun transfer(
         target: Target,
         address: InetAddress,
@@ -360,7 +352,6 @@ internal object ConnectivitySelfTest {
         transferMs: AtomicLong,
         httpStatus: AtomicInteger
     ): TransferTestResult {
-        // setup
         val socket = Socket()
         activeSocket.set(socket)
         try {
@@ -376,7 +367,6 @@ internal object ConnectivitySelfTest {
             val input = BufferedInputStream(socket.getInputStream())
             val output = socket.getOutputStream()
 
-            // socks
             output.write(byteArrayOf(5, 1, 0))
             output.flush()
             val greeting = readExact(input, socket, config, startedAtNanos, 2)
@@ -401,7 +391,6 @@ internal object ConnectivitySelfTest {
                 TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - socksStartedAtNanos)
             )
 
-            // tls
             phase.set(Phase.TLS)
             val tlsStarted = System.nanoTime()
             val tlsSocket = SSLContext.getDefault().socketFactory
@@ -417,7 +406,6 @@ internal object ConnectivitySelfTest {
                 TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - tlsStarted)
             )
 
-            // headers
             phase.set(Phase.HTTP_HEADERS)
             writeHttpRequest(tlsSocket, target, config)
             val reader = BufferedInputStream(tlsSocket.inputStream)
@@ -459,7 +447,6 @@ internal object ConnectivitySelfTest {
                 }
             }
 
-            // body
             phase.set(Phase.BODY)
             transferMs.set(0)
             val bodyOutcome = when {

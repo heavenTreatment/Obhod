@@ -68,7 +68,6 @@ class LogsAdapter extends BaseAdapter:
             tagView.setSingleLine(true)
             metaRow.addView(tagView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f))
 
-            # Маленькая плашка с уровнем W/E; для обычных записей скрывается.
             val levelPillView = LinearLayout(self.ctx)
             levelPillView.setOrientation(LinearLayout.HORIZONTAL)
             levelPillView.setGravity(Gravity.CENTER_VERTICAL)

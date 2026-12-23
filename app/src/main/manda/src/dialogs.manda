@@ -31,7 +31,6 @@ import java.lang.Runnable
 interface StringCallback:
     fn onValue(value: String) -> void
 
-# pair of dialog and card
 class DialogHolder:
     dialog: Dialog
     card: LinearLayout
@@ -80,8 +79,6 @@ class TacticHelpDialogController:
         dialog.setCanceledOnTouchOutside(false)
         val window = dialog.getWindow()
         if window != null:
-
-            # make windows transparent for what exactly?
             window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         self.dialog = dialog
 
@@ -129,7 +126,6 @@ class TacticHelpDialogController:
 
         card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 14)))
 
-        # Два индикатора-полоски прогресса страниц.
         val stepsRow = LinearLayout(ctx)
         stepsRow.setOrientation(LinearLayout.HORIZONTAL)
         self.step1 = View(ctx)
@@ -288,10 +284,10 @@ class TacticHelpDialogController:
         val iconLayoutParams = FrameLayout.LayoutParams(iconSize, iconSize)
         iconLayoutParams.gravity = Gravity.CENTER
         if self.page == 0:
-            self.cardIconHolder.addView(UiKit.makeSmartIcon(self.ctx, self.bridge, M3VectorDrawable.ICON_ADMIN, iconSize, self.theme.onPrimary), iconLayoutParams)
-            self.titleView.setText("Zapret Root")
-            self.badgeView.setText("KernelSU модуль")
-            self.descView.setText("Управляет модулем nZAPRET: правила обхода для IPv4/IPv6. Нужен root или DFRoot (инструкция в репозитории проекта).")
+            self.cardIconHolder.addView(UiKit.makeIcon(self.ctx, self.bridge.iconShield(), iconSize, self.theme.onPrimary), iconLayoutParams)
+            self.titleView.setText("Обход блокировок")
+            self.badgeView.setText("ByeByeDPI движок")
+            self.descView.setText("Приложение подбирает рабочую тактику для текущей сети и направляет трафик через локальный VPN. Доступ суперпользователя не требуется.")
             self.hintView.setVisibility(View.VISIBLE)
             self.hintView.setText(self.secondsRemaining > 0 ? f"Ознакомьтесь ({self.secondsRemaining} с)" : "Перейдите далее")
             self.backBtn.setVisibility(View.GONE)
@@ -327,7 +323,6 @@ object ObhodDialogs:
         val maxW = UiKit.dp(ctx, maxDp)
         return available < maxW ? available : maxW
 
-    # some styles (yeah fuck it, they're not even used this much
     static fn makeDialogPill(ctx: Context, theme: ObhodTheme, label: String, style: i32, onClick: OnClickListener) -> LinearLayout:
         val row = LinearLayout(ctx)
         row.setOrientation(LinearLayout.HORIZONTAL)

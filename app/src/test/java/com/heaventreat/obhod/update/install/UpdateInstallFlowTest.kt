@@ -28,6 +28,16 @@ class UpdateInstallFlowTest {
     }
 
     @Test
+    fun validatesWildcardReleaseVersions() {
+        UpdateInstallFlow.validateApkVersion("v2.3.x", "2.3.1", "2.3.0")
+        UpdateInstallFlow.validateApkVersion("2.3.x", "2.3", "2.2.9")
+        assertFailure { UpdateInstallFlow.validateApkVersion("v2.3.x", "2.3.1", "2.3.1") }
+        assertFailure { UpdateInstallFlow.validateApkVersion("v2.3.x", "2.4.0", "2.3.0") }
+        assertFailure { UpdateInstallFlow.validateApkVersion("v2.3.2", "2.3.2", "2.3.x") }
+        assertFailure { UpdateInstallFlow.validateApkVersion("v2.3.x", "2.3.x", "2.3.0") }
+    }
+
+    @Test
     fun requiresDownloadedCertificateToMatchInstalledHistory() {
         val current = listOf<Byte>(1, 2, 3)
         val older = listOf<Byte>(4, 5, 6)

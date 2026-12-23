@@ -24,8 +24,6 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SNIHostName
 
-// dns over https resolver
-// FIXME: caching
 internal object DnsOverHttpsResolver {
     private data class Provider(val host: String, val ips: List<String>)
     private data class Endpoint(val provider: Provider, val ip: String) {
@@ -88,7 +86,6 @@ internal object DnsOverHttpsResolver {
         Thread(runnable, "doh-hedge").apply { isDaemon = true }
     }
 
-    // return dns to default
     fun resolve(
         query: ByteArray,
         network: Network?,
@@ -138,7 +135,6 @@ internal object DnsOverHttpsResolver {
         return null
     }
 
-    // provider request
     private fun queryHedged(
         endpoints: List<Endpoint>,
         query: ByteArray,
@@ -147,14 +143,12 @@ internal object DnsOverHttpsResolver {
         preferredSni: Boolean?,
         deadlineNanos: Long
     ): DohResult? {
-        // guard
         if (endpoints.isEmpty()) return null
         val completion = ExecutorCompletionService<DohResult?>(hedgedExecutor)
         val futures = mutableListOf<Future<DohResult?>>()
         var nextEndpoint = 0
         var inFlight = 0
 
-        // launch
         fun launchNext(): Boolean {
             if (nextEndpoint >= endpoints.size || inFlight >= MAX_PARALLEL_QUERIES) {
                 return false
@@ -188,7 +182,6 @@ internal object DnsOverHttpsResolver {
             return true
         }
 
-        // run
         try {
             launchNext()
             var hedgeAt = System.nanoTime() +

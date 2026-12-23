@@ -23,6 +23,7 @@ C@ com/heaventreat/obhod/ui/ObhodUiBridge : java/lang/Object
   M + strategyDescription (I)Ljava/lang/String;
   M + isRootStrategy (I)Z
   M + isByeByeDpiStrategy (I)Z
+  M + isStrategyEnabled (I)Z
   M + logCount ()I
   M + logId (I)J
   M + logTime (I)Ljava/lang/String;
@@ -40,8 +41,6 @@ C@ com/heaventreat/obhod/ui/ObhodUiBridge : java/lang/Object
   M + onStrategySelected (I)V
   M + onEnableConfirmationDismissed ()V
   M + onEnableConfirmationAccepted ()V
-  M + onRootInstallDismissed ()V
-  M + onRootInstallAccepted ()V
   M + onTacticHelpAccepted ()V
   M + onRequestBatteryOptimization ()V
   M + onExportDiagnosticReport (Ljava/lang/String;)V
@@ -56,5 +55,5 @@ C@ com/heaventreat/obhod/ui/ObhodUiBridge : java/lang/Object
   M + onRequestAddQuickTile ()V
 C@ com/heaventreat/obhod/ui/ObhodUiHostApi : java/lang/Object
   M + createRootView (Landroid/app/Activity;Lcom/heaventreat/obhod/ui/ObhodUiBridge;)Landroid/view/View;
-  M + updateState (ZZIZLjava/lang/String;IIILjava/lang/String;FZZLjava/lang/String;IILjava/lang/String;ZZZLjava/lang/String;Z)V
+  M + updateState (ZZIZLjava/lang/String;IIILjava/lang/String;FZZLjava/lang/String;IILjava/lang/String;ZZZ)V
   M + updateLogs ()V

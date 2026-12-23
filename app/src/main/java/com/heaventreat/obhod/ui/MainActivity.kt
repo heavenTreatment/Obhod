@@ -31,7 +31,6 @@ import com.heaventreat.obhod.diagnostics.ActivityDiagnosticReport
 import com.heaventreat.obhod.logging.AppLog
 import com.heaventreat.obhod.notification.ObhodTileService
 import com.heaventreat.obhod.proxy.TelegramProxyConfig
-import com.heaventreat.obhod.root.NzapretManager
 import com.heaventreat.obhod.strategy.ByeByeDpiManager
 import com.heaventreat.obhod.strategy.StrategyProfiles
 import com.heaventreat.obhod.update.download.UpdateDownloader
@@ -54,9 +53,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// loads grapelang part from 2.3
-// used to be loader for kotlin code
-// R.I.P kotlin ui lol
 class MainActivity : ComponentActivity() {
     private var uiHost: ObhodUiHostApi? = null
     private var starting = false
@@ -73,7 +69,6 @@ class MainActivity : ComponentActivity() {
     private var pendingUpdateForPermission: AppUpdate? = null
     private var showEnableConfirmation = false
     private var enableConfirmationCached = false
-    private var showRootInstallConfirmation = false
     private var showTacticHelp = false
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -179,15 +174,15 @@ class MainActivity : ComponentActivity() {
         override fun iconStop(): Int = R.drawable.ic_stop
         override fun iconCopy(): Int = R.drawable.ic_copy
         override fun iconDelete(): Int = R.drawable.ic_delete
-        override fun iconTune(): Int = R.drawable.ic_m3_tune // why does it fucking red?
-        override fun iconBattery(): Int = R.drawable.ic_m3_battery // why does it fucking red? x2
-        override fun iconRestart(): Int = R.drawable.ic_m3_restart // why does it fucking red? x3
-        override fun iconBook(): Int = R.drawable.ic_m3_book // why does it fucking red? x4
-        override fun iconDashboard(): Int = R.drawable.ic_m3_dashboard // why does it fucking red? x5
-        override fun iconCheck(): Int = R.drawable.ic_m3_check // why does it fucking red? x6
-        override fun iconSave(): Int = R.drawable.ic_m3_save // why does it fucking red? x7
-        override fun iconKey(): Int = R.drawable.ic_m3_key // why does it fucking red? x8
-        override fun iconAdmin(): Int = R.drawable.ic_m3_admin // oh i see why
+        override fun iconTune(): Int = R.drawable.ic_m3_tune
+        override fun iconBattery(): Int = R.drawable.ic_m3_battery
+        override fun iconRestart(): Int = R.drawable.ic_m3_restart
+        override fun iconBook(): Int = R.drawable.ic_m3_book
+        override fun iconDashboard(): Int = R.drawable.ic_m3_dashboard
+        override fun iconCheck(): Int = R.drawable.ic_m3_check
+        override fun iconSave(): Int = R.drawable.ic_m3_save
+        override fun iconKey(): Int = R.drawable.ic_m3_key
+        override fun iconAdmin(): Int = R.drawable.ic_m3_admin
 
         override fun strategyCount(): Int = StrategyProfiles.options.size
         override fun strategyId(index: Int): String = StrategyProfiles.options[index].id
@@ -198,6 +193,9 @@ class MainActivity : ComponentActivity() {
 
         override fun isByeByeDpiStrategy(index: Int): Boolean =
             StrategyProfiles.options.getOrNull(index)?.id == StrategyProfiles.BYEBYEDPI_ID
+
+        override fun isStrategyEnabled(index: Int): Boolean =
+            StrategyProfiles.options.getOrNull(index)?.enabled == true
 
         override fun logCount(): Int = AppLog.entries.value.size
         override fun logId(index: Int): Long {
@@ -259,17 +257,6 @@ class MainActivity : ComponentActivity() {
             showEnableConfirmation = false
             pushUiState()
             requestVpnAndStart()
-        }
-
-        override fun onRootInstallDismissed() {
-            showRootInstallConfirmation = false
-            pushUiState()
-        }
-
-        override fun onRootInstallAccepted() {
-            showRootInstallConfirmation = false
-            pushUiState()
-            installTrustedRootModule()
         }
 
         override fun onTacticHelpAccepted() {
@@ -419,7 +406,6 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) AppLog.i("UI", "Obhod запущен")
     }
 
-    // load already loaded dex to disk (god help me, im not designer)
     private fun loadGrapeLangUiHost(): ObhodUiHostApi {
         val dexBytes = assets.open("obhod_ui.dex").use { it.readBytes() }
         val dexLoader = InMemoryDexClassLoader(ByteBuffer.wrap(dexBytes), classLoader)
@@ -427,7 +413,6 @@ class MainActivity : ComponentActivity() {
         return hostClass.getDeclaredConstructor().newInstance() as ObhodUiHostApi
     }
 
-    // pushing ui state to grape
     private fun pushUiState() {
         val progress = autoSelectionProgress
         val download = updateDownloadProgress
@@ -438,8 +423,6 @@ class MainActivity : ComponentActivity() {
             null -> 0
         }
         uiHost?.updateState(
-
-            // holy fucking tower of babel
             vpnRunning = vpnRunning,
             starting = starting,
             selectedStrategyIndex = selectedStrategyIndex,
@@ -458,8 +441,6 @@ class MainActivity : ComponentActivity() {
             downloadMessage = download?.message,
             showEnableConfirmation = showEnableConfirmation,
             enableConfirmationCached = enableConfirmationCached,
-            showRootInstallConfirmation = showRootInstallConfirmation,
-            rootInstallSummary = NzapretManager.TRUSTED_RELEASE_SUMMARY,
             showTacticHelp = showTacticHelp
         )
     }
@@ -539,8 +520,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun selectStrategy(index: Int) {
+        val option = StrategyProfiles.options.getOrNull(index) ?: return
+        if (!option.enabled) return
         selectedStrategyIndex = index
-        val option = StrategyProfiles.options[index]
         VpnPreferences.get(this).edit()
             .putString(VpnPreferences.SELECTED_PROFILE, option.id).apply()
         AppLog.i("UI", "Выбрана стратегия: ${option.title}")
@@ -676,14 +658,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun selectedProfileId(): String =
-        StrategyProfiles.options.getOrNull(selectedStrategyIndex)?.id
+        StrategyProfiles.options.getOrNull(selectedStrategyIndex)?.takeIf { it.enabled }?.id
             ?: StrategyProfiles.DEFAULT_ID
 
-    private fun currentAutoSelectionStatus(): String = when (selectedProfileId()) {
-        StrategyProfiles.ROOT_ID -> NzapretManager.autoSelectionStatus()
-        StrategyProfiles.BYEBYEDPI_ID -> ByeByeDpiManager.status(this)
-        else -> ""
-    }
+    private fun currentAutoSelectionStatus(): String =
+        if (selectedProfileId() == StrategyProfiles.BYEBYEDPI_ID) ByeByeDpiManager.status(this) else ""
 
     private fun refreshState() {
         ByeByeDpiManager.recoverInterruptedProbe(this)
@@ -697,11 +676,7 @@ class MainActivity : ComponentActivity() {
                 pushUiState()
             }
         }
-        autoSelectionProgress = if (selectedProfileId() == StrategyProfiles.BYEBYEDPI_ID) {
-            ByeByeDpiManager.progress(this)
-        } else {
-            null
-        }
+        autoSelectionProgress = ByeByeDpiManager.progress(this)
         val error = vpnPrefs.getString(VpnPreferences.LAST_ERROR, null)
         if (!error.isNullOrBlank()) {
             vpnPrefs.edit().remove(VpnPreferences.LAST_ERROR).apply()
@@ -713,25 +688,6 @@ class MainActivity : ComponentActivity() {
 
     private fun runAutoSelection() {
         if (starting) return
-        val profileId = selectedProfileId()
-        if (profileId == StrategyProfiles.ROOT_ID) {
-            if (!isServiceActive()) {
-                requestVpnAndStart()
-                return
-            }
-
-            starting = true
-            VpnPreferences.get(this).edit()
-                .putBoolean(VpnPreferences.STARTING, true).apply()
-            autoSelectionStatus = "Перезапускаю nZAPRET…"
-            pushUiState()
-            ContextCompat.startForegroundService(
-                this,
-                Intent(this, ObhodVpnService::class.java)
-                    .setAction(ObhodVpnService.ACTION_ROOT_RESELECT)
-            )
-            return
-        }
         if (!isServiceActive()) {
             ByeByeDpiManager.clear(this)
             Toast.makeText(
@@ -769,37 +725,9 @@ class MainActivity : ComponentActivity() {
             stopObhod()
             return
         }
-        val selected = StrategyProfiles.options.getOrNull(selectedStrategyIndex)
-        if (selected?.id == StrategyProfiles.BYEBYEDPI_ID) {
-            enableConfirmationCached = ByeByeDpiManager.hasCachedSelection(this)
-            showEnableConfirmation = true
-            pushUiState()
-        } else {
-            lifecycleScope.launch {
-                val installed = withContext(Dispatchers.IO) {
-                    NzapretManager.isModuleInstalled()
-                }
-                if (installed) {
-                    requestVpnAndStart()
-                } else {
-                    showRootInstallConfirmation = true
-                    pushUiState()
-                }
-            }
-        }
-    }
-
-    private fun installTrustedRootModule() {
-        autoSelectionStatus = "Установка nZAPRET…"
+        enableConfirmationCached = ByeByeDpiManager.hasCachedSelection(this)
+        showEnableConfirmation = true
         pushUiState()
-        lifecycleScope.launch {
-            val outcome = withContext(Dispatchers.IO) {
-                NzapretManager.installTrustedModule(applicationContext)
-            }
-            autoSelectionStatus = outcome.message
-            Toast.makeText(this@MainActivity, outcome.message, Toast.LENGTH_LONG).show()
-            refreshState()
-        }
     }
 
     private fun requestVpnAndStart() {
@@ -814,11 +742,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun continueVpnAndStart() {
-        val option = StrategyProfiles.options.getOrNull(selectedStrategyIndex)
-        if (option?.id == StrategyProfiles.ROOT_ID) {
-            startObhod()
-            return
-        }
         val prepareIntent = VpnService.prepare(this)
         if (prepareIntent != null) {
             vpnPermissionLauncher.launch(prepareIntent)
@@ -828,7 +751,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startObhod() {
-        val option = StrategyProfiles.options[selectedStrategyIndex]
+        val option = StrategyProfiles.options.getOrNull(selectedStrategyIndex)
+            ?.takeIf { it.enabled }
+            ?: StrategyProfiles.options.first()
         VpnPreferences.get(this).edit()
             .putString(VpnPreferences.SELECTED_PROFILE, option.id)
             .putBoolean(VpnPreferences.STARTING, true)
@@ -858,9 +783,3 @@ class MainActivity : ComponentActivity() {
         private const val KEY_TACTIC_HELP_ACCEPTED = "tactic_help_accepted"
     }
 }
-
-
-/* Когда эта хуйня служила для реального котлин кода еще до 2.3 (до реворка интерфейса), она
-содержала в себе 5к строк кода, потому что я весь интерфейс наебнул в один файл.
-
-На момент 2.3 все с этим нормально (на удивление), но как фан факт на воспоминание */

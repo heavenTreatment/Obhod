@@ -1,10 +1,8 @@
 package com.heaventreat.obhod.bridge;
 
-// jni
 public final class NativeBridge {
     private static volatile boolean loaded;
 
-    // one time lib load
     public static synchronized void load() {
         if (loaded) return;
         System.loadLibrary("hev_tunnel");

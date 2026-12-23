@@ -3,7 +3,8 @@ package com.heaventreat.obhod.strategy
 data class StrategyProfileOption(
     val id: String,
     val title: String,
-    val description: String
+    val description: String,
+    val enabled: Boolean = true
 )
 
 object StrategyProfiles {
@@ -22,14 +23,20 @@ object StrategyProfiles {
         StrategyProfileOption(
             ROOT_ID,
             "Zapret Root",
-            "Root-режим. Управляет установленным KernelSU-модулем nZAPRET и его правилами для IPv4/IPv6."
+            "Root-режим (Zapret Root через KernelSU-модуль nZAPRET) временно недоступен.",
+            false
         )
     )
 
-    fun isValid(id: String): Boolean = options.any { it.id == normalize(id) }
+    fun isEnabled(id: String): Boolean = options.any { it.id == id && it.enabled }
 
-    fun normalize(id: String): String = if (id == LEGACY_ROOT_ID) ROOT_ID else id
+    fun isValid(id: String): Boolean = isEnabled(id)
+
+    fun normalize(id: String): String =
+        if (id == LEGACY_ROOT_ID || id == ROOT_ID) DEFAULT_ID else id
 
     fun label(id: String): String =
-        options.firstOrNull { it.id == normalize(id) }?.title ?: options.first().title
+        options.firstOrNull { it.id == id }?.title
+            ?: options.firstOrNull { it.id == normalize(id) }?.title
+            ?: options.first().title
 }

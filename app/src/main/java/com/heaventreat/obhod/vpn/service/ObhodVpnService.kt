@@ -24,7 +24,6 @@ import com.heaventreat.obhod.network.NetworkCalibrator
 import com.heaventreat.obhod.notification.ObhodNotifications
 import com.heaventreat.obhod.proxy.NativeTelegramProxy
 import com.heaventreat.obhod.proxy.TelegramProxyConfig
-import com.heaventreat.obhod.root.NzapretManager
 import com.heaventreat.obhod.strategy.ByeByeDpiManager
 import com.heaventreat.obhod.strategy.StrategyProfiles
 import java.io.File
@@ -36,15 +35,10 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicLong
 
-
-// reading this code while want to fix engine.
-//
-// hell nah bro
 class ObhodVpnService : VpnService() {
     companion object {
         const val ACTION_START = "com.heaventreat.obhod.vpn.START"
         const val ACTION_STOP = "com.heaventreat.obhod.vpn.STOP"
-        const val ACTION_ROOT_RESELECT = "com.heaventreat.obhod.vpn.ROOT_RESELECT"
         const val ACTION_BYEBYEDPI_RESELECT = "com.heaventreat.obhod.vpn.BYEBYEDPI_RESELECT"
         const val ACTION_STATE_CHANGED = "com.heaventreat.obhod.vpn.STATE_CHANGED"
         const val EXTRA_PROFILE = "profile"
@@ -60,8 +54,6 @@ class ObhodVpnService : VpnService() {
     private var telegramProxyStarted = false
     private var byedpiStarted = false
     private var tunnelStarted = false
-    @Volatile
-    private var rootActive = false
     @Volatile
     private var starting = false
     @Volatile
@@ -129,7 +121,7 @@ class ObhodVpnService : VpnService() {
             return START_NOT_STICKY
         }
         if (intent == null) {
-            if (vpnInterface != null || rootActive || starting) ensureForeground()
+            if (vpnInterface != null || starting) ensureForeground()
             return START_NOT_STICKY
         }
         if (intent.action == ACTION_STOP) {
@@ -137,15 +129,9 @@ class ObhodVpnService : VpnService() {
             startRequestId.incrementAndGet()
             cancelPendingOperations()
             postLifecycle {
-                deactivateRootIfNeeded()
                 shutdown()
                 stopServiceIfNoPendingStart()
             }
-            return START_NOT_STICKY
-        }
-        if (intent.action == ACTION_ROOT_RESELECT) {
-            ensureForeground()
-            postLifecycle { handleRootReselect() }
             return START_NOT_STICKY
         }
         if (intent.action == ACTION_BYEBYEDPI_RESELECT) {
@@ -154,20 +140,10 @@ class ObhodVpnService : VpnService() {
             return START_NOT_STICKY
         }
 
-        val requestedProfile = intent.getStringExtra(EXTRA_PROFILE)
-            ?: VpnPreferences.get(this)
-                .getString(VpnPreferences.SELECTED_PROFILE, StrategyProfiles.DEFAULT_ID)
-            ?: StrategyProfiles.DEFAULT_ID
-        val profileId = if (StrategyProfiles.isValid(requestedProfile)) {
-            StrategyProfiles.normalize(requestedProfile)
-        } else {
-            AppLog.w(TAG, "Неизвестный режим $requestedProfile; используется ByeByeDPI")
-            StrategyProfiles.DEFAULT_ID
-        }
         ensureForeground()
         val requestId = startRequestId.incrementAndGet()
         startPending = true
-        if (!postLifecycle { handleStart(profileId, requestId) }) {
+        if (!postLifecycle { handleStart(requestId) }) {
             startPending = false
             stopSelfResult(startId)
         }
@@ -193,13 +169,13 @@ class ObhodVpnService : VpnService() {
     private fun isCancelled(generation: Long): Boolean =
         stopRequested || destroyed || sessionGeneration.get() != generation
 
-    private fun handleStart(profileId: String, requestId: Long) {
+    private fun handleStart(requestId: Long) {
         if (requestId != startRequestId.get()) return
         startPending = false
         if (destroyed) {
             return
         }
-        if (vpnInterface != null || rootActive) {
+        if (vpnInterface != null) {
             ensureForeground()
             return
         }
@@ -212,40 +188,7 @@ class ObhodVpnService : VpnService() {
         ObhodNotifications.markStarting(this)
         starting = true
         try {
-            if (profileId == StrategyProfiles.ROOT_ID) {
-                startRoot(profileId, generation)
-            } else {
-                val rootMode = NzapretManager.deactivate()
-                if (!rootMode.ok) {
-                    VpnPreferences.get(this).edit()
-                        .putString(VpnPreferences.LAST_ERROR, rootMode.message).apply()
-                    shutdown()
-                    stopServiceIfNoPendingStart()
-                } else {
-                    if (rootMode.message.isNotBlank()) AppLog.i(TAG, rootMode.message)
-                    startVpn(generation)
-                }
-            }
-        } finally {
-            starting = false
-        }
-    }
-
-    private fun handleRootReselect() {
-        if (destroyed || stopRequested || starting) return
-        if (!rootActive) {
-            if (vpnInterface == null) stopServiceIfNoPendingStart()
-            return
-        }
-        val generation = sessionGeneration.incrementAndGet()
-        starting = true
-        try {
-            val result = NzapretManager.reselect(this, currentNetworkKey())
-            if (isCancelled(generation)) return
-            if (result.ok) AppLog.i(TAG, result.message)
-            else VpnPreferences.get(this).edit()
-                .putString(VpnPreferences.LAST_ERROR, result.message).apply()
-            sendBroadcast(android.content.Intent(ACTION_STATE_CHANGED).setPackage(packageName))
+            startVpn(generation)
         } finally {
             starting = false
         }
@@ -254,7 +197,7 @@ class ObhodVpnService : VpnService() {
     private fun handleByeByeDpiReselect() {
         if (destroyed || stopRequested || starting) return
         if (currentProfile() != StrategyProfiles.BYEBYEDPI_ID || vpnInterface == null) {
-            if (vpnInterface == null && !rootActive) stopServiceIfNoPendingStart()
+            if (vpnInterface == null) stopServiceIfNoPendingStart()
             return
         }
         val generation = sessionGeneration.incrementAndGet()
@@ -314,45 +257,6 @@ class ObhodVpnService : VpnService() {
                 startForeground(ObhodNotifications.NOTIFICATION_ID, notification)
             }
         }.onFailure { AppLog.w(TAG, "Не удалось обновить foreground-уведомление", it) }
-    }
-
-    private fun startRoot(profileId: String, generation: Long) {
-        rootActive = true
-        VpnPreferences.get(this).edit()
-            .remove(VpnPreferences.LAST_ERROR)
-            .apply()
-        val networkKey = currentNetworkKey()
-        AppLog.i(TAG, "Запуск режима Zapret Root через KernelSU-модуль nZAPRET ($networkKey)")
-        val outcome = NzapretManager.activate(this, networkKey)
-        if (isCancelled(generation)) {
-            AppLog.i(TAG, "Запуск режима Zapret Root отменён")
-            shutdown()
-            return
-        }
-        if (!outcome.ok) {
-            if (outcome.rebootRequired) AppLog.i(TAG, outcome.message)
-            else AppLog.e(TAG, "nZAPRET не запустился: ${outcome.message}")
-            rootActive = false
-            shutdown()
-            stopForeground(STOP_FOREGROUND_DETACH)
-            VpnPreferences.get(this).edit()
-                .putString(VpnPreferences.LAST_ERROR, outcome.message)
-                .apply()
-            publishState(false, profileId)
-            stopServiceIfNoPendingStart()
-            return
-        }
-        AppLog.i(TAG, outcome.message)
-        publishState(true, profileId)
-        configuredNetworkFingerprint = currentUnderlyingNetworkFingerprint()
-        registerNetworkCallback()
-    }
-
-    private fun deactivateRootIfNeeded() {
-        rootActive = false
-        val outcome = NzapretManager.deactivate()
-        if (outcome.ok) AppLog.i(TAG, outcome.message)
-        else AppLog.w(TAG, outcome.message)
     }
 
     private fun startVpn(generation: Long, selectionOverride: ByeByeDpiManager.Selection? = null) {
@@ -552,7 +456,6 @@ misc:
         networkRefreshQueued = false
         unregisterNetworkCallback()
         releaseNativeAndVpn()
-        rootActive = false
         configuredNetworkFingerprint = ""
         stopForeground(STOP_FOREGROUND_DETACH)
         publishState(false, "")
@@ -609,7 +512,7 @@ misc:
     }
 
     private fun checkEngineHealth(generation: Long) {
-        if (!watchdogActive || isCancelled(generation) || starting || rootActive || vpnInterface == null) return
+        if (!watchdogActive || isCancelled(generation) || starting || vpnInterface == null) return
         if (!NativeBridge.isTunnelRunning()) {
             if (tunnelRestartCount >= WATCHDOG_MAX_TUNNEL_RESTARTS) {
                 AppLog.e(TAG, "tun2socks перезапускался слишком часто")
@@ -780,18 +683,6 @@ misc:
         if (destroyed || isCancelled(generation)) return
         val current = underlyingNetwork() ?: return
         if (vpnInterface != null) setUnderlyingNetworks(arrayOf(current))
-        if (rootActive) {
-            val fingerprint = currentUnderlyingNetworkFingerprint()
-            if (fingerprint == configuredNetworkFingerprint) return
-            configuredNetworkFingerprint = fingerprint
-            val networkKey = currentNetworkKey()
-            AppLog.i(TAG, "Сеть изменилась; перезапускаю nZAPRET для $networkKey")
-            val outcome = NzapretManager.reselect(this, networkKey)
-            if (isCancelled(generation)) return
-            if (outcome.ok) AppLog.i(TAG, outcome.message)
-            else AppLog.w(TAG, outcome.message)
-            return
-        }
         if (isCancelled(generation) || vpnInterface == null) return
         val fingerprint = currentUnderlyingNetworkFingerprint()
         if (fingerprint == configuredNetworkFingerprint) return
@@ -799,16 +690,6 @@ misc:
 
         val network = underlyingNetwork()
         val networkKey = currentNetworkKey(network)
-        val storedProfile = currentProfile().ifBlank {
-            VpnPreferences.get(this)
-                .getString(VpnPreferences.SELECTED_PROFILE, StrategyProfiles.DEFAULT_ID)
-                ?: StrategyProfiles.DEFAULT_ID
-        }
-        val profileId = if (StrategyProfiles.isValid(storedProfile)) {
-            StrategyProfiles.normalize(storedProfile)
-        } else {
-            StrategyProfiles.DEFAULT_ID
-        }
         AppLog.i(TAG, "Сеть изменилась; обновляю ByeByeDPI для $networkKey")
         releaseNativeAndVpn()
         if (isCancelled(generation)) return
@@ -878,7 +759,6 @@ misc:
         startRequestId.incrementAndGet()
         cancelPendingOperations()
         if (!postLifecycle {
-                deactivateRootIfNeeded()
                 shutdown()
                 stopServiceIfNoPendingStart()
             }

@@ -23,7 +23,6 @@ import org.json.JSONObject
 private typealias Candidate = AutoStrategyProbe.Candidate
 private typealias Config = AutoStrategyProbe.Config
 
-// stratagy picker and caching
 internal object ByeByeDpiManager {
     private const val TAG = "ByeByeDPI"
     private const val PREFIX = "byebye_auto_"
@@ -218,7 +217,6 @@ internal object ByeByeDpiManager {
         }.apply()
     }
 
-    // returns cached strategy
     fun select(
         context: Context,
         networkKey: String,
@@ -237,8 +235,6 @@ internal object ByeByeDpiManager {
             ?: error("ByeByeDPI: стратегии не прошли проверку на тестовых сайтах")
     }
 
-    // Quick access to strategy of last pick without turning on
-    // strategy engine
     fun quickSelection(context: Context, networkKey: String): Selection? {
         val version = runCatching { AutoStrategyProbe.loadConfig(context).version }
             .getOrNull() ?: return null
@@ -269,7 +265,6 @@ internal object ByeByeDpiManager {
         if (port > 0) awaitPortClosed(port, 8_000L)
     }
 
-    // fucking erase it when pressed erase (kiss or whatever)
     fun reselect(
         context: Context,
         networkKey: String,
@@ -382,20 +377,15 @@ internal object ByeByeDpiManager {
                 var rescued = 0
                 var preserved = 0
                 var degraded = 0
-                for (siteIdx in config.sites.indices) {
-                    val siteResult = probeReport.siteResults[siteIdx]
-                    val passedSite = siteResult?.passed == true
+                for ((siteIdx, siteResult) in probeReport.siteResults) {
                     val wasBaseline = baselineStates[siteIdx]
-                    if (siteResult != null) {
-                        if (passedSite) {
-                            everPassed[siteIdx] = true
-                            failStreak[siteIdx] = 0
-                            if (wasBaseline) preserved++ else rescued++
-                        } else {
-                            failStreak[siteIdx]++
-                            if (wasBaseline) degraded++
-                        }
-                    } else if (wasBaseline) { // that's fucking important. why? nocha business
+                    if (siteResult.passed) {
+                        everPassed[siteIdx] = true
+                        failStreak[siteIdx] = 0
+                        if (wasBaseline) preserved++ else rescued++
+                    } else {
+                        failStreak[siteIdx]++
+                        if (wasBaseline) degraded++
                     }
                 }
 

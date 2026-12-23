@@ -10,15 +10,11 @@
 - Для стабильной работы в фоне разрешите приложению неограниченное использование батареи;
   автозапуск и названия настроек зависят от производителя телефона. \
 
-Для Zapret Root:
-- Android 11+
-- KernelSU, KernelSU Next или совместимый root-менеджер с `ksud`.
-
 ---
 
-### Obhod — приложение с двумя режимами обхода
+### Obhod - приложение для обхода блокировок
 
-VPN-режим собирает встроенный исходный код SOCKS5-движка [ByeDPI](https://github.com/hufrea/byedpi) в ревизии, используемой [ByeByeDPI](https://github.com/romanvht/ByeByeDPI), и проверяет его оригинальные CLI-стратегии на HTTPS-сайтах. Нативный движок находится в `core/src/byedpi`, JNI-адаптеры - в `core/src/jni`. Поток VPN передаётся в SOCKS через [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel), который остаётся git submodule. Root-режим управляет KernelSU-модулем nZAPRET через `ksud`. Для Telegram используется Rust-реализация из [tg-ws-proxy-android](https://github.com/amurcanov/tg-ws-proxy-android) (архивировано).
+VPN-режим собирает встроенный исходный код SOCKS5-движка [ByeDPI](https://github.com/hufrea/byedpi) в ревизии, используемой [ByeByeDPI](https://github.com/romanvht/ByeByeDPI), и проверяет его оригинальные CLI-стратегии на HTTPS-сайтах. Нативный движок находится в `core/src/byedpi`, JNI-адаптеры - в `core/src/jni`. Поток VPN передаётся в SOCKS через [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel), который остаётся git submodule. Для Telegram используется Rust-реализация из [tg-ws-proxy-android](https://github.com/amurcanov/tg-ws-proxy-android) (архивировано).
 
 Сторонние проекты сохраняют собственные лицензии и авторские права. Подробности и ссылки приведены выше и в разделе "Исходники" в приложении.
 
@@ -53,33 +49,6 @@ adb install -r app/build/outputs/apk/debug/app-universal-debug.apk # если д
 ```
 
 Либо же просто установить готовый .apk файл из [релизов](https://github.com/heavenTreatment/Obhod/releases/latest)
-
----
-
-## Как запустить Zapret Root с временным root-доступом?
-
-При первом запуске приложение устанавливает модуль nZAPRET через `ksud`. После установки потребуется перезагрузить устройство.
-
-> [!WARNING]
-> **Не на всех устройствах может работать temporary root**
-
-Для установки временных рут прав понадобятся:
-- [KernelSU Next](https://github.com/KernelSU-Next/KernelSU-Next)
-- [DFRoot](https://github.com/diabl0w/DFRoot)
-
-После установки двух приложений устанавливаем сначала KernelSU Next, после него DFRoot. \
-Заходим в DFRoot и выбираем KernelSU как рут менеджер.
-
-После этого нажимаем LAUNCH ROOT
-
-<img src="./screenshots/dfroot.jpg" width="30%" alt="dfroot">
-
-Когда вы успешно получите рут права, зайдите в KernelSU (либо зайдет автоматически после получения),
-где вы должны увидеть следующее:
-
-<img src="./screenshots/kernelsu.jpg" width="50%" alt="kernelsu">
-
-Если все так, следующей задачей будет зайти в Суперпользователи, найти там Obhod и выдать ему суперпользователя.
 
 ---
 

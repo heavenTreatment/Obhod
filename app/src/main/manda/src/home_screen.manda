@@ -19,7 +19,6 @@ import android.widget.TextView
 import com.heaventreat.obhod.ui.ObhodUiBridge
 import java.lang.Runnable
 
-# home screen
 class HomeScreen:
     root: ScrollView
     ctx: Context
@@ -34,7 +33,6 @@ class HomeScreen:
     heroIcon: ImageView
     heroTitle: TextView
     heroSubtitle: TextView
-    heroRootHint: TextView
     heroToggleButton: LinearLayout
     heroToggleSpinner: ProgressBar
     heroToggleIcon: ImageView
@@ -180,11 +178,6 @@ class HomeScreen:
         self.heroSubtitle.setMaxLines(2)
         card.addView(self.heroSubtitle)
 
-        self.heroRootHint = UiKit.makeText(ctx, "Для root-режима нужен доступ root.", 12.0f, theme.onSurfaceVariant, false, false)
-        self.heroRootHint.setGravity(Gravity.CENTER)
-        self.heroRootHint.setPadding(0, UiKit.dp(ctx, 10), 0, 0)
-        card.addView(self.heroRootHint)
-
         card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 16)))
 
         val toggleButton = LinearLayout(ctx)
@@ -297,16 +290,21 @@ class HomeScreen:
             tab.setMinimumHeight(UiKit.dp(ctx, 44))
             tab.setPadding(UiKit.dp(ctx, 12), UiKit.dp(ctx, 10), UiKit.dp(ctx, 12), UiKit.dp(ctx, 10))
             tab.setClipToOutline(true)
-            tab.setClickable(true)
-            tab.setFocusable(true)
-            val tabIndex = i
-            tab.setOnClickListener(|_v| => self.bridge.onStrategySelected(tabIndex))
+            val enabled = self.bridge.isStrategyEnabled(i)
+            tab.setClickable(enabled)
+            tab.setFocusable(enabled)
+            if enabled:
+                val tabIndex = i
+                tab.setOnClickListener(|_v| => self.bridge.onStrategySelected(tabIndex))
+            else:
+                tab.setAlpha(0.45f)
 
+            val tabForeground = enabled ? theme.onSurfaceVariant : UiKit.withAlpha(theme.onSurfaceVariant, 0.55f)
             val isRootStrategy = self.bridge.isRootStrategy(i)
-            val icon = isRootStrategy ? UiKit.makeSmartIcon(ctx, self.bridge, M3VectorDrawable.ICON_ADMIN, UiKit.dp(ctx, 18), theme.onSurfaceVariant) : UiKit.makeIcon(ctx, self.bridge.iconShield(), UiKit.dp(ctx, 16), theme.onSurfaceVariant)
+            val icon = isRootStrategy ? UiKit.makeSmartIcon(ctx, self.bridge, M3VectorDrawable.ICON_ADMIN, UiKit.dp(ctx, 18), tabForeground) : UiKit.makeIcon(ctx, self.bridge.iconShield(), UiKit.dp(ctx, 16), tabForeground)
             tab.addView(icon)
             tab.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 6), 0))
-            val tabText = UiKit.makeText(ctx, self.bridge.strategyTitle(i), 13.0f, theme.onSurfaceVariant, true, false)
+            val tabText = UiKit.makeText(ctx, self.bridge.strategyTitle(i), 13.0f, tabForeground, true, false)
             tabText.setSingleLine(true)
             tab.addView(tabText)
 
@@ -331,9 +329,6 @@ class HomeScreen:
 
         parent.addView(card)
 
-    # that's already THE tower of babel
-    #
-    # like what the fuck bro, have i drunk when i wrote this?
     fn buildStrategySelectionCard(parent: LinearLayout) -> void:
         val ctx = self.ctx
         val theme = self.theme
@@ -619,7 +614,6 @@ class HomeScreen:
         val theme = self.theme
         val active = vpnRunning and !starting
         val activeState = active ? 1 : 0
-        val kernelMode = self.bridge.isRootStrategy(selectedStrategyIndex)
         val autoMode = self.bridge.isByeByeDpiStrategy(selectedStrategyIndex)
         val strategyTitle = self.bridge.strategyTitle(selectedStrategyIndex)
         val controlsEnabled = !vpnRunning and !starting
@@ -651,8 +645,6 @@ class HomeScreen:
         var title = "Обход выключен"
         if starting:
             title = autoMode ? "Подбор стратегии…" : "Подготовка…"
-        elif active and kernelMode:
-            title = "Zapret Root включён"
         elif active:
             title = "Обход включён"
         self.heroTitle.setText(title)
@@ -660,21 +652,14 @@ class HomeScreen:
 
         var subtitle = f"Профиль: {strategyTitle}"
         if starting:
-            if kernelMode:
-                subtitle = "Проверяем root и применяем правила…"
-            elif autoMode:
+            if autoMode:
                 subtitle = "Подбираем стратегию и запускаем туннель…"
             else:
                 subtitle = "Запускаем системный обход…"
-        elif active and kernelMode:
-            subtitle = f"Root-редирект · {strategyTitle}"
         elif active:
             subtitle = f"Системный обход · {strategyTitle}"
         self.heroSubtitle.setText(subtitle)
         self.heroSubtitle.setTextColor(supportingColor)
-
-        self.heroRootHint.setVisibility((!vpnRunning and !starting and kernelMode) ? View.VISIBLE : View.GONE)
-        self.heroRootHint.setTextColor(supportingColor)
 
         val toggleBackground = active ? theme.onPrimary : theme.primary
         val toggleForeground = active ? theme.primary : theme.onPrimary
@@ -703,11 +688,15 @@ class HomeScreen:
         val count = self.bridge.strategyCount()
         for i in 0..count:
             val isSelected = i == selectedStrategyIndex
+            val tabEnabled = self.bridge.isStrategyEnabled(i)
             var tabBackground = Color.TRANSPARENT
             if isSelected:
                 tabBackground = controlsEnabled ? theme.primary : theme.secondary
-            val tabForeground = isSelected ? (controlsEnabled ? theme.onPrimary : theme.onSecondary) : theme.onSurfaceVariant
-            self.strategyTabs[i].setEnabled(controlsEnabled)
+            var tabForeground = isSelected ? (controlsEnabled ? theme.onPrimary : theme.onSecondary) : theme.onSurfaceVariant
+            if !tabEnabled:
+                tabForeground = UiKit.withAlpha(theme.onSurfaceVariant, 0.55f)
+            self.strategyTabs[i].setEnabled(controlsEnabled and tabEnabled)
+            self.strategyTabs[i].setAlpha(tabEnabled ? 1.0f : 0.45f)
             self.strategyTabs[i].setBackground(UiKit.rippleBg(UiKit.pillBg(tabBackground), UiKit.withAlpha(theme.primary, 0.10f), 9999.0f))
             val drawable = self.strategyTabIcons[i].getDrawable() as? M3VectorDrawable
             if drawable != null:
@@ -723,11 +712,11 @@ class HomeScreen:
         val selectionIconSize = UiKit.dp(ctx, 22)
         val selectionIconLayoutParams = FrameLayout.LayoutParams(selectionIconSize, selectionIconSize)
         selectionIconLayoutParams.gravity = Gravity.CENTER
-        val selectionIcon = kernelMode ? UiKit.makeVectorIcon(ctx, M3VectorDrawable.ICON_TERMINAL, selectionIconSize, theme.onPrimaryContainer) : UiKit.makeSmartIcon(ctx, self.bridge, M3VectorDrawable.ICON_TUNE, selectionIconSize, theme.onPrimaryContainer)
+        val selectionIcon = UiKit.makeSmartIcon(ctx, self.bridge, M3VectorDrawable.ICON_TUNE, selectionIconSize, theme.onPrimaryContainer)
         self.selectionIconBadge.addView(selectionIcon, selectionIconLayoutParams)
 
-        self.selectionTitleView.setText(kernelMode ? "Настройка nZAPRET" : "Подбор тактики")
-        self.selectionSubtitleView.setText(kernelMode ? "Перезапуск правил обхода для текущей сети." : "Проверка ByeByeDPI для текущей сети.")
+        self.selectionTitleView.setText("Подбор тактики")
+        self.selectionSubtitleView.setText("Проверка ByeByeDPI для текущей сети.")
         self.selectionRunningBadge.setVisibility(progressRunning ? View.VISIBLE : View.GONE)
 
         if progressTotal > 0:
@@ -777,9 +766,7 @@ class HomeScreen:
         if starting and autoMode:
             actionLabel = "Подбираем стратегию…"
         elif starting:
-            actionLabel = "Настройка…"
-        elif kernelMode:
-            actionLabel = "Настроить nZAPRET"
+            actionLabel = "Подготовка…"
         self.selectionActionText.setText(actionLabel)
 
         self.batterySubtitleView.setText(batteryOptimizationIgnored ? "Ограничение батареи снято" : "Система может остановить обход в фоне. Снимите ограничение батареи, чтобы он работал постоянно.")

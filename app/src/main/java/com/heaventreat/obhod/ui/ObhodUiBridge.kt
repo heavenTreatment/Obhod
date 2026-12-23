@@ -3,8 +3,6 @@ package com.heaventreat.obhod.ui
 import android.app.Activity
 import android.view.View
 
-// im tired to write something.
-// i just pray that i'll finish this shit under one day
 interface ObhodUiHostApi {
     fun createRootView(activity: Activity, bridge: ObhodUiBridge): View
 
@@ -27,8 +25,6 @@ interface ObhodUiHostApi {
         downloadMessage: String?,
         showEnableConfirmation: Boolean,
         enableConfirmationCached: Boolean,
-        showRootInstallConfirmation: Boolean,
-        rootInstallSummary: String,
         showTacticHelp: Boolean
     )
 
@@ -60,6 +56,7 @@ interface ObhodUiBridge {
     fun strategyDescription(index: Int): String
     fun isRootStrategy(index: Int): Boolean
     fun isByeByeDpiStrategy(index: Int): Boolean
+    fun isStrategyEnabled(index: Int): Boolean
 
     fun logCount(): Int
     fun logId(index: Int): Long
@@ -80,8 +77,6 @@ interface ObhodUiBridge {
     fun onStrategySelected(index: Int)
     fun onEnableConfirmationDismissed()
     fun onEnableConfirmationAccepted()
-    fun onRootInstallDismissed()
-    fun onRootInstallAccepted()
     fun onTacticHelpAccepted()
     fun onRequestBatteryOptimization()
     fun onExportDiagnosticReport(operatorRegion: String)

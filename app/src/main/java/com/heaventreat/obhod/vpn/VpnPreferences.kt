@@ -3,7 +3,6 @@ package com.heaventreat.obhod.vpn
 import android.content.Context
 import android.content.SharedPreferences
 import com.heaventreat.obhod.preferences.privatePreferences
-import com.heaventreat.obhod.strategy.StrategyProfiles
 
 
 internal object VpnPreferences {
@@ -36,13 +35,6 @@ internal object VpnPreferences {
                 is Float -> editor.putFloat(key, value)
                 is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
             }
-        }
-        val legacyRootId = StrategyProfiles.LEGACY_ROOT_ID
-        if (legacy[SELECTED_PROFILE] == legacyRootId) {
-            editor.putString(SELECTED_PROFILE, StrategyProfiles.ROOT_ID)
-        }
-        if (legacy[PROFILE] == legacyRootId) {
-            editor.putString(PROFILE, StrategyProfiles.ROOT_ID)
         }
         editor.apply()
     }

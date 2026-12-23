@@ -1,5 +1,3 @@
-// DON'T FUCKING FORGET TO FIX: make sure there is underdecimial (or the fuck are they called)
-// support for versions
 
 package com.heaventreat.obhod.update.download
 
@@ -14,7 +12,6 @@ import com.heaventreat.obhod.update.preferences.UpdatePreferences
 import java.io.IOException
 
 internal object UpdateDownloader {
-    // que only apk from releases
     fun enqueue(context: Context, update: AppUpdate): Long {
         val downloadUrl = update.apkUrl ?: throw IOException("В релизе нет APK-файла")
         val uri = Uri.parse(downloadUrl)
