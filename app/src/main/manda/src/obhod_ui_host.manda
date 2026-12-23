@@ -30,22 +30,22 @@ class ObhodUiHost implements ObhodUiHostApi:
     selectedTab: i32
     useRail: bool
 
-    tacticHelpDlg: TacticHelpDialogController
-    proxyDlg: Dialog
-    enableDlg: Dialog
-    rootInstallDlg: Dialog
-    updateDlg: Dialog
+    tacticHelpDialog: TacticHelpDialogController
+    proxyDialog: Dialog
+    enableDialog: Dialog
+    rootInstallDialog: Dialog
+    updateDialog: Dialog
     lastUpdateTag: String
 
     init():
         self.handler = Handler(Looper.getMainLooper())
         self.selectedTab = 0
         self.useRail = false
-        self.tacticHelpDlg = null
-        self.proxyDlg = null
-        self.enableDlg = null
-        self.rootInstallDlg = null
-        self.updateDlg = null
+        self.tacticHelpDialog = null
+        self.proxyDialog = null
+        self.enableDialog = null
+        self.rootInstallDialog = null
+        self.updateDialog = null
         self.lastUpdateTag = null
 
     @override
@@ -55,67 +55,67 @@ class ObhodUiHost implements ObhodUiHostApi:
         val theme = ObhodTheme(activity)
         self.theme = theme
 
-        val root = FrameLayout(activity)
-        root.setBackgroundColor(theme.background)
-        self.rootLayout = root
+        val rootView = FrameLayout(activity)
+        rootView.setBackgroundColor(theme.background)
+        self.rootLayout = rootView
 
-        val mainCol = LinearLayout(activity)
-        mainCol.setOrientation(LinearLayout.VERTICAL)
-        root.addView(mainCol, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        val mainColumn = LinearLayout(activity)
+        mainColumn.setOrientation(LinearLayout.VERTICAL)
+        rootView.addView(mainColumn, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
         self.bannerView = UpdateBannerView(activity, theme, bridge)
-        mainCol.addView(self.bannerView.getView())
+        mainColumn.addView(self.bannerView.getView())
 
         val bodyRow = LinearLayout(activity)
         bodyRow.setOrientation(LinearLayout.HORIZONTAL)
-        mainCol.addView(bodyRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f))
+        mainColumn.addView(bodyRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f))
 
         val screenWidthDp = activity.getResources().getConfiguration().screenWidthDp
         self.useRail = screenWidthDp >= 600
 
         if self.useRail:
-            self.navRail = ObhodNavigationRail(activity, theme, bridge, |idx| => self.selectTab(idx))
+            self.navRail = ObhodNavigationRail(activity, theme, bridge, |tabIndex| => self.selectTab(tabIndex))
             bodyRow.addView(self.navRail.getView())
 
-        val contentFrame = FrameLayout(activity)
-        self.contentArea = contentFrame
-        bodyRow.addView(contentFrame, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.0f))
+        val contentContainer = FrameLayout(activity)
+        self.contentArea = contentContainer
+        bodyRow.addView(contentContainer, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.0f))
 
         self.homeScreen = HomeScreen(activity, theme, bridge, || => self.openProxyDialog())
         self.logsScreen = LogsScreen(activity, theme, bridge, || => self.showCopiedToast())
         self.sourceScreen = SourceScreen(activity, theme, bridge)
 
-        contentFrame.addView(self.homeScreen.getView(), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        contentFrame.addView(self.logsScreen.getView(), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        contentFrame.addView(self.sourceScreen.getView(), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        contentContainer.addView(self.homeScreen.getView(), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        contentContainer.addView(self.logsScreen.getView(), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        contentContainer.addView(self.sourceScreen.getView(), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
         if !self.useRail:
-            self.navBar = ObhodNavigationBar(activity, theme, bridge, |idx| => self.selectTab(idx))
-            root.addView(ObhodDockFade.create(activity, theme))
-            val navLp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
-            navLp.gravity = Gravity.BOTTOM
-            root.addView(self.navBar.getView(), navLp)
+            self.navBar = ObhodNavigationBar(activity, theme, bridge, |tabIndex| => self.selectTab(tabIndex))
+            rootView.addView(ObhodDockFade.create(activity, theme))
+            val navLayoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+            navLayoutParams.gravity = Gravity.BOTTOM
+            rootView.addView(self.navBar.getView(), navLayoutParams)
 
-        val snack = UiKit.makeText(activity, "Скопировано", 13.0f, theme.onPrimary, true, false)
-        snack.setPadding(UiKit.dp(activity, 18), UiKit.dp(activity, 10), UiKit.dp(activity, 18), UiKit.dp(activity, 10))
-        snack.setBackground(UiKit.pillBg(theme.primary))
-        snack.setClipToOutline(true)
-        snack.setElevation(UiKit.dpF(activity, 6.0f))
-        snack.setVisibility(View.GONE)
-        val snackLp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
-        snackLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL
-        snackLp.bottomMargin = UiKit.dp(activity, self.useRail ? 24 : 90)
-        root.addView(snack, snackLp)
-        self.snackbarView = snack
+        val snackbar = UiKit.makeText(activity, "Скопировано", 13.0f, theme.onPrimary, true, false)
+        snackbar.setPadding(UiKit.dp(activity, 18), UiKit.dp(activity, 10), UiKit.dp(activity, 18), UiKit.dp(activity, 10))
+        snackbar.setBackground(UiKit.pillBg(theme.primary))
+        snackbar.setClipToOutline(true)
+        snackbar.setElevation(UiKit.dpFloat(activity, 6.0f))
+        snackbar.setVisibility(View.GONE)
+        val snackbarLayoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+        snackbarLayoutParams.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL
+        snackbarLayoutParams.bottomMargin = UiKit.dp(activity, self.useRail ? 24 : 90)
+        rootView.addView(snackbar, snackbarLayoutParams)
+        self.snackbarView = snackbar
 
-        root.setOnApplyWindowInsetsListener(|v, insets| => {
-            val sysBars = insets.getInsets(WindowInsets.Type.systemBars())
-            v.setPadding(sysBars.left, sysBars.top, sysBars.right, sysBars.bottom)
+        rootView.setOnApplyWindowInsetsListener(|view, insets| => {
+            val systemBars = insets.getInsets(WindowInsets.Type.systemBars())
+            view.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
             return insets
         })
 
         self.selectTab(0)
-        return root
+        return rootView
 
     fn selectTab(index: i32) -> void:
         self.selectedTab = index
@@ -139,9 +139,9 @@ class ObhodUiHost implements ObhodUiHostApi:
             self.snackbarView.setVisibility(View.GONE)
 
     fn openProxyDialog() -> void:
-        if self.proxyDlg != null and self.proxyDlg.isShowing():
+        if self.proxyDialog != null and self.proxyDialog.isShowing():
             return
-        self.proxyDlg = ObhodDialogs.showProxyDialog(
+        self.proxyDialog = ObhodDialogs.showProxyDialog(
             self.activity,
             self.theme,
             self.bridge,
@@ -150,16 +150,16 @@ class ObhodUiHost implements ObhodUiHostApi:
         )
 
     fn clearProxyRef() -> void:
-        self.proxyDlg = null
+        self.proxyDialog = null
 
     fn clearEnableRef() -> void:
-        self.enableDlg = null
+        self.enableDialog = null
 
     fn clearRootInstallRef() -> void:
-        self.rootInstallDlg = null
+        self.rootInstallDialog = null
 
     fn clearUpdateRef() -> void:
-        self.updateDlg = null
+        self.updateDialog = null
 
     @override
     fn updateState(
@@ -204,24 +204,24 @@ class ObhodUiHost implements ObhodUiHostApi:
         )
 
         if showTacticHelp:
-            if self.tacticHelpDlg == null:
-                self.tacticHelpDlg = TacticHelpDialogController(self.activity, self.theme, self.bridge, || => {
-                    self.tacticHelpDlg = null
+            if self.tacticHelpDialog == null:
+                self.tacticHelpDialog = TacticHelpDialogController(self.activity, self.theme, self.bridge, || => {
+                    self.tacticHelpDialog = null
                     self.bridge.onTacticHelpAccepted()
                 })
-        elif self.tacticHelpDlg != null:
-            self.tacticHelpDlg.dismiss()
-            self.tacticHelpDlg = null
+        elif self.tacticHelpDialog != null:
+            self.tacticHelpDialog.dismiss()
+            self.tacticHelpDialog = null
 
         if showEnableConfirmation:
-            if self.enableDlg == null:
-                val msg = enableConfirmationCached ? "" : "Выбор стратегии может занять 1-5 минут."
-                self.enableDlg = ObhodDialogs.showConfirm(
+            if self.enableDialog == null:
+                val message = enableConfirmationCached ? "" : "Выбор стратегии может занять 1-5 минут."
+                self.enableDialog = ObhodDialogs.showConfirm(
                     self.activity,
                     self.theme,
                     self.bridge,
                     "Включить Обход?",
-                    msg,
+                    message,
                     "Включить",
                     "Нет",
                     || => self.bridge.onEnableConfirmationAccepted(),
@@ -231,13 +231,13 @@ class ObhodUiHost implements ObhodUiHostApi:
                     },
                     M3VectorDrawable.ICON_RESTART
                 )
-        elif self.enableDlg != null:
-            self.enableDlg.dismiss()
-            self.enableDlg = null
+        elif self.enableDialog != null:
+            self.enableDialog.dismiss()
+            self.enableDialog = null
 
         if showRootInstallConfirmation:
-            if self.rootInstallDlg == null:
-                self.rootInstallDlg = ObhodDialogs.showConfirm(
+            if self.rootInstallDialog == null:
+                self.rootInstallDialog = ObhodDialogs.showConfirm(
                     self.activity,
                     self.theme,
                     self.bridge,
@@ -252,26 +252,27 @@ class ObhodUiHost implements ObhodUiHostApi:
                     },
                     M3VectorDrawable.ICON_DOWNLOAD
                 )
-        elif self.rootInstallDlg != null:
-            self.rootInstallDlg.dismiss()
-            self.rootInstallDlg = null
+        elif self.rootInstallDialog != null:
+            self.rootInstallDialog.dismiss()
+            self.rootInstallDialog = null
 
-        val canShowUpdate = updateTag != null and !showTacticHelp and self.proxyDlg == null and !showEnableConfirmation and !showRootInstallConfirmation
+        # Диалог обновления показываем только когда не открыты другие модальные окна.
+        val canShowUpdate = updateTag != null and !showTacticHelp and self.proxyDialog == null and !showEnableConfirmation and !showRootInstallConfirmation
         if canShowUpdate:
-            if self.updateDlg == null or self.lastUpdateTag != updateTag:
-                if self.updateDlg != null:
-                    self.updateDlg.dismiss()
+            if self.updateDialog == null or self.lastUpdateTag != updateTag:
+                if self.updateDialog != null:
+                    self.updateDialog.dismiss()
                 self.lastUpdateTag = updateTag
-                self.updateDlg = UpdatePromptDialogs.show(
+                self.updateDialog = UpdatePromptDialogs.show(
                     self.activity,
                     self.theme,
                     self.bridge,
                     updateTag,
                     || => self.clearUpdateRef()
                 )
-        elif self.updateDlg != null and !canShowUpdate:
-            self.updateDlg.dismiss()
-            self.updateDlg = null
+        elif self.updateDialog != null and !canShowUpdate:
+            self.updateDialog.dismiss()
+            self.updateDialog = null
 
     @override
     fn updateLogs() -> void:

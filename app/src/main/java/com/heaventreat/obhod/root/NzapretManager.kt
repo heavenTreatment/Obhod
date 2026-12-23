@@ -1,3 +1,10 @@
+/* Эту часть кода я должен полностью удалить по идее, но мне так лень
+переписывать рут модуль с nZapret базы на byedpi, что это может
+затянутся к 2.5.
+
+Именно поэтому я оставляю тут этот комментарий */
+
+
 package com.heaventreat.obhod.root
 
 import android.content.Context
@@ -12,6 +19,8 @@ import java.util.Locale
 import java.util.zip.ZipFile
 import org.json.JSONObject
 
+
+// nzapret cfg
 object NzapretManager {
     private const val TAG = "Nzapret"
     private const val MODULE_ID = "nzapret"
@@ -66,11 +75,12 @@ object NzapretManager {
         return lower in ALLOWED_HOSTS || lower.endsWith(".githubusercontent.com")
     }
 
+    // only allows to download from github.com repo
     internal fun isAllowedAssetUrl(value: String): Boolean {
         val url = runCatching { URL(value) }.getOrNull() ?: return false
         return url.protocol == "https" &&
-            url.host.equals("github.com", ignoreCase = true) &&
-            url.path == "/nikitos4683/nzapret/releases/download/" +
+                url.host.equals("github.com", ignoreCase = true) &&
+                url.path == "/nikitos4683/nzapret/releases/download/" +
                 PINNED_RELEASE_TAG + "/" + PINNED_ASSET_NAME
     }
 
@@ -83,6 +93,8 @@ object NzapretManager {
         return raw.lowercase(Locale.ROOT).takeIf { it == PINNED_ASSET_SHA256 }
     }
 
+    // turns on module
+    // pls someone make it simpler
     fun activate(context: Context, networkKey: String = "default"): Outcome {
         synchronized(this) { statusCache = null }
         if (!isRootAvailable()) {
@@ -339,8 +351,9 @@ object NzapretManager {
             }
             require(total == asset.size) { "размер ZIP не совпал с релизом" }
             val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            require(actual.equals(asset.sha256, ignoreCase = true) &&
-                actual.equals(PINNED_ASSET_SHA256, ignoreCase = true)
+            require(
+                actual.equals(asset.sha256, ignoreCase = true) &&
+                        actual.equals(PINNED_ASSET_SHA256, ignoreCase = true)
             ) {
                 "SHA-256 ZIP не совпал с закреплённым значением"
             }
@@ -356,6 +369,7 @@ object NzapretManager {
         else -> null
     }
 
+    // validating module structure
     internal fun validateModuleArchive(
         zip: File,
         supportedAbis: List<String> = Build.SUPPORTED_ABIS.toList()
@@ -385,9 +399,9 @@ object NzapretManager {
             }
             require(
                 header[0] == 0x7f.toByte() &&
-                    header[1] == 'E'.code.toByte() &&
-                    header[2] == 'L'.code.toByte() &&
-                    header[3] == 'F'.code.toByte()
+                        header[1] == 'E'.code.toByte() &&
+                        header[2] == 'L'.code.toByte() &&
+                        header[3] == 'F'.code.toByte()
             ) { "CLI не является ELF-бинарником" }
             val machine = (header[18].toInt() and 0xff) or ((header[19].toInt() and 0xff) shl 8)
             val supported = supportedAbis.mapNotNull(::elfMachine).toSet()
@@ -454,13 +468,13 @@ object NzapretManager {
     private fun moduleFilesExist(): Boolean =
         root(
             "[ -f ${quote("$MODULE_DIR/module.prop")} ] || " +
-                "[ -f ${quote("$MODULE_UPDATE_DIR/module.prop")} ]"
+                    "[ -f ${quote("$MODULE_UPDATE_DIR/module.prop")} ]"
         ).ok
 
     private fun moduleNeedsReboot(): Boolean =
         statusRoot(
             "[ -e ${quote("$MODULE_DIR/update")} ] || " +
-                "[ -f ${quote("$MODULE_UPDATE_DIR/module.prop")} ]"
+                    "[ -f ${quote("$MODULE_UPDATE_DIR/module.prop")} ]"
         ).ok
 
     private fun moduleDisabled(): Boolean =

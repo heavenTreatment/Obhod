@@ -12,6 +12,7 @@
 #include <time.h>
 #include <unistd.h>
 
+// jni bridge to byebyedpi
 extern int main(int argc, char **argv);
 extern int server_fd;
 

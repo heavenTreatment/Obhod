@@ -1,3 +1,6 @@
+// DON'T FUCKING FORGET TO FIX: make sure there is underdecimial (or the fuck are they called)
+// support for versions
+
 package com.heaventreat.obhod.update.download
 
 import android.app.DownloadManager
@@ -11,6 +14,7 @@ import com.heaventreat.obhod.update.preferences.UpdatePreferences
 import java.io.IOException
 
 internal object UpdateDownloader {
+    // que only apk from releases
     fun enqueue(context: Context, update: AppUpdate): Long {
         val downloadUrl = update.apkUrl ?: throw IOException("В релизе нет APK-файла")
         val uri = Uri.parse(downloadUrl)
@@ -54,6 +58,7 @@ internal object UpdateDownloader {
                     UpdateDownloadStage.DOWNLOADING,
                     if (total > 0) ((downloaded * 100) / total).toInt().coerceIn(0, 100) else 0
                 )
+
                 DownloadManager.STATUS_SUCCESSFUL -> {
                     if (UpdatePreferences.isInstallPrompted(context)) {
                         null
@@ -61,11 +66,13 @@ internal object UpdateDownloader {
                         UpdateDownloadProgress(UpdateDownloadStage.INSTALLING, 100)
                     }
                 }
+
                 DownloadManager.STATUS_FAILED -> UpdateDownloadProgress(
                     UpdateDownloadStage.FAILED,
                     0,
                     "Загрузка не удалась (код ${cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))})"
                 )
+
                 else -> null
             }
         }

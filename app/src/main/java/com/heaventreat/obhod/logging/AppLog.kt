@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+// apps buffer
 object AppLog {
     data class Entry(
         val id: Long,
@@ -30,7 +31,7 @@ object AppLog {
     private const val PUBLISH_INTERVAL_MS = 250L
     private val clock = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT)
     private val nextId = AtomicLong(1)
-    private val _entries = MutableStateFlow<List<Entry>>(emptyList())
+    private val mutableEntries = MutableStateFlow<List<Entry>>(emptyList())
     private val entriesLock = Any()
     private val history = ArrayDeque<Entry>(MAX_ENTRIES)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -38,16 +39,13 @@ object AppLog {
     private val publishRunnable = Runnable {
         synchronized(entriesLock) {
             publishScheduled = false
-            _entries.value = history.toList()
+            mutableEntries.value = history.toList()
         }
     }
 
-    val entries: StateFlow<List<Entry>> = _entries.asStateFlow()
-
+    val entries: StateFlow<List<Entry>> = mutableEntries.asStateFlow()
     fun i(tag: String, message: String) = record(Log.INFO, 'I', tag, message)
-
     fun d(tag: String, message: String) = record(Log.DEBUG, 'D', tag, message)
-
     fun w(tag: String, message: String, error: Throwable? = null) {
         if (error == null) Log.w(tag, message) else Log.w(tag, message, error)
         append('W', tag, withReason(message, error))
@@ -61,7 +59,7 @@ object AppLog {
     fun clear() {
         synchronized(entriesLock) {
             history.clear()
-            _entries.value = emptyList()
+            mutableEntries.value = emptyList()
         }
     }
 

@@ -22,24 +22,24 @@ object UiKit:
         val density = ctx.getResources().getDisplayMetrics().density
         return ((value as f32) * density + 0.5f) as i32
 
-    static fn dpF(ctx: Context, value: f32) -> f32:
+    static fn dpFloat(ctx: Context, value: f32) -> f32:
         val density = ctx.getResources().getDisplayMetrics().density
         return value * density
 
     static fn withAlpha(color: i32, alpha: f32) -> i32:
-        var a = (alpha * 255.0f + 0.5f) as i32
-        if a < 0:
-            a = 0
-        if a > 255:
-            a = 255
-        return (color & 0x00FFFFFF) | (a << 24)
+        var alphaChannel = (alpha * 255.0f + 0.5f) as i32
+        if alphaChannel < 0:
+            alphaChannel = 0
+        if alphaChannel > 255:
+            alphaChannel = 255
+        return (color & 0x00FFFFFF) | (alphaChannel << 24)
 
     static fn lerpColor(fromColor: i32, toColor: i32, t: f32) -> i32:
-        var f = t
-        if f < 0.0f:
-            f = 0.0f
-        if f > 1.0f:
-            f = 1.0f
+        var fraction = t
+        if fraction < 0.0f:
+            fraction = 0.0f
+        if fraction > 1.0f:
+            fraction = 1.0f
         val a0 = (fromColor >>> 24) & 0xFF
         val r0 = (fromColor >>> 16) & 0xFF
         val g0 = (fromColor >>> 8) & 0xFF
@@ -48,38 +48,38 @@ object UiKit:
         val r1 = (toColor >>> 16) & 0xFF
         val g1 = (toColor >>> 8) & 0xFF
         val b1 = toColor & 0xFF
-        val a = ((a0 as f32) + ((a1 - a0) as f32) * f + 0.5f) as i32
-        val r = ((r0 as f32) + ((r1 - r0) as f32) * f + 0.5f) as i32
-        val g = ((g0 as f32) + ((g1 - g0) as f32) * f + 0.5f) as i32
-        val b = ((b0 as f32) + ((b1 - b0) as f32) * f + 0.5f) as i32
+        val a = ((a0 as f32) + ((a1 - a0) as f32) * fraction + 0.5f) as i32
+        val r = ((r0 as f32) + ((r1 - r0) as f32) * fraction + 0.5f) as i32
+        val g = ((g0 as f32) + ((g1 - g0) as f32) * fraction + 0.5f) as i32
+        val b = ((b0 as f32) + ((b1 - b0) as f32) * fraction + 0.5f) as i32
         return (a << 24) | (r << 16) | (g << 8) | b
 
     static fn roundedBg(color: i32, radiusPx: f32, strokeColor: i32 = 0, strokeWidthPx: i32 = 0) -> GradientDrawable:
-        val d = GradientDrawable()
-        d.setShape(GradientDrawable.RECTANGLE)
-        d.setColor(color)
-        d.setCornerRadius(radiusPx)
+        val drawable = GradientDrawable()
+        drawable.setShape(GradientDrawable.RECTANGLE)
+        drawable.setColor(color)
+        drawable.setCornerRadius(radiusPx)
         if strokeWidthPx > 0 and strokeColor != 0:
-            d.setStroke(strokeWidthPx, strokeColor)
-        return d
+            drawable.setStroke(strokeWidthPx, strokeColor)
+        return drawable
 
     static fn bottomRoundedBg(color: i32, radiusPx: f32, strokeColor: i32 = 0, strokeWidthPx: i32 = 0) -> GradientDrawable:
-        val d = GradientDrawable()
-        d.setShape(GradientDrawable.RECTANGLE)
-        d.setColor(color)
-        d.setCornerRadii([0.0f, 0.0f, 0.0f, 0.0f, radiusPx, radiusPx, radiusPx, radiusPx])
+        val drawable = GradientDrawable()
+        drawable.setShape(GradientDrawable.RECTANGLE)
+        drawable.setColor(color)
+        drawable.setCornerRadii([0.0f, 0.0f, 0.0f, 0.0f, radiusPx, radiusPx, radiusPx, radiusPx])
         if strokeWidthPx > 0 and strokeColor != 0:
-            d.setStroke(strokeWidthPx, strokeColor)
-        return d
+            drawable.setStroke(strokeWidthPx, strokeColor)
+        return drawable
 
     static fn pillBg(color: i32, strokeColor: i32 = 0, strokeWidthPx: i32 = 0) -> GradientDrawable:
-        val d = GradientDrawable()
-        d.setShape(GradientDrawable.RECTANGLE)
-        d.setColor(color)
-        d.setCornerRadius(9999.0f)
+        val drawable = GradientDrawable()
+        drawable.setShape(GradientDrawable.RECTANGLE)
+        drawable.setColor(color)
+        drawable.setCornerRadius(9999.0f)
         if strokeWidthPx > 0 and strokeColor != 0:
-            d.setStroke(strokeWidthPx, strokeColor)
-        return d
+            drawable.setStroke(strokeWidthPx, strokeColor)
+        return drawable
 
     static fn rippleBg(content: Drawable, rippleColor: i32, radiusPx: f32) -> RippleDrawable:
         val radii = [radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, radiusPx, radiusPx]
@@ -88,38 +88,38 @@ object UiKit:
         return RippleDrawable(ColorStateList.valueOf(rippleColor), content, mask)
 
     static fn makeText(ctx: Context, text: String, sizeSp: f32, color: i32, bold: bool = false, mono: bool = false, letterSpacing: f32 = 0.0f) -> TextView:
-        val tv = TextView(ctx)
-        tv.setText(text)
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
-        tv.setTextColor(color)
-        tv.setIncludeFontPadding(false)
-        tv.setLineSpacing(0.0f, 1.2f)
+        val textView = TextView(ctx)
+        textView.setText(text)
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        textView.setTextColor(color)
+        textView.setIncludeFontPadding(false)
+        textView.setLineSpacing(0.0f, 1.2f)
         if mono:
-            tv.setTypeface(Typeface.MONOSPACE, bold ? Typeface.BOLD : Typeface.NORMAL)
+            textView.setTypeface(Typeface.MONOSPACE, bold ? Typeface.BOLD : Typeface.NORMAL)
         elif bold:
-            tv.setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            textView.setTypeface(Typeface.DEFAULT, Typeface.BOLD)
         if letterSpacing != 0.0f:
-            tv.setLetterSpacing(letterSpacing)
-        return tv
+            textView.setLetterSpacing(letterSpacing)
+        return textView
 
     static fn makeIcon(ctx: Context, resId: i32, sizePx: i32, tint: i32) -> ImageView:
-        val iv = ImageView(ctx)
-        iv.setImageResource(resId)
-        iv.setColorFilter(tint)
-        iv.setScaleType(ImageView.ScaleType.FIT_CENTER)
-        val lp = LinearLayout.LayoutParams(sizePx, sizePx)
-        lp.gravity = Gravity.CENTER_VERTICAL
-        iv.setLayoutParams(lp)
-        return iv
+        val imageView = ImageView(ctx)
+        imageView.setImageResource(resId)
+        imageView.setColorFilter(tint)
+        imageView.setScaleType(ImageView.ScaleType.FIT_CENTER)
+        val layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
+        layoutParams.gravity = Gravity.CENTER_VERTICAL
+        imageView.setLayoutParams(layoutParams)
+        return imageView
 
     static fn makeVectorIcon(ctx: Context, kind: i32, sizePx: i32, tint: i32) -> ImageView:
-        val iv = ImageView(ctx)
-        iv.setImageDrawable(M3VectorDrawable(kind, tint))
-        iv.setScaleType(ImageView.ScaleType.FIT_CENTER)
-        val lp = LinearLayout.LayoutParams(sizePx, sizePx)
-        lp.gravity = Gravity.CENTER_VERTICAL
-        iv.setLayoutParams(lp)
-        return iv
+        val imageView = ImageView(ctx)
+        imageView.setImageDrawable(M3VectorDrawable(kind, tint))
+        imageView.setScaleType(ImageView.ScaleType.FIT_CENTER)
+        val layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
+        layoutParams.gravity = Gravity.CENTER_VERTICAL
+        imageView.setLayoutParams(layoutParams)
+        return imageView
 
     static fn makeSmartIcon(ctx: Context, bridge: ObhodUiBridge, kind: i32, sizePx: i32, tint: i32) -> ImageView:
         if kind == M3VectorDrawable.ICON_KEY:
@@ -143,15 +143,15 @@ object UiKit:
         return makeVectorIcon(ctx, kind, sizePx, tint)
 
     static fn makeSpacer(ctx: Context, widthPx: i32, heightPx: i32) -> View:
-        val v = View(ctx)
-        v.setLayoutParams(LinearLayout.LayoutParams(widthPx, heightPx))
-        return v
+        val spacer = View(ctx)
+        spacer.setLayoutParams(LinearLayout.LayoutParams(widthPx, heightPx))
+        return spacer
 
     static fn makeDivider(ctx: Context, color: i32) -> View:
-        val v = View(ctx)
-        v.setBackgroundColor(color)
-        v.setLayoutParams(LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(ctx, 1)))
-        return v
+        val divider = View(ctx)
+        divider.setBackgroundColor(color)
+        divider.setLayoutParams(LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(ctx, 1)))
+        return divider
 
     static fn makePillButton(ctx: Context, theme: ObhodTheme, label: String, iconRes: i32, primaryStyle: bool, onClick: OnClickListener) -> LinearLayout:
         val row = LinearLayout(ctx)
@@ -173,6 +173,6 @@ object UiKit:
             val icon = makeIcon(ctx, iconRes, dp(ctx, 18), fg)
             row.addView(icon)
             row.addView(makeSpacer(ctx, dp(ctx, 8), 0))
-        val tv = makeText(ctx, label, 14.0f, fg, true, false)
-        row.addView(tv)
+        val labelView = makeText(ctx, label, 14.0f, fg, true, false)
+        row.addView(labelView)
         return row

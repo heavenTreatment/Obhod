@@ -19,6 +19,7 @@ import android.widget.TextView
 import com.heaventreat.obhod.ui.ObhodUiBridge
 import java.lang.Runnable
 
+# home screen
 class HomeScreen:
     root: ScrollView
     ctx: Context
@@ -34,7 +35,7 @@ class HomeScreen:
     heroTitle: TextView
     heroSubtitle: TextView
     heroRootHint: TextView
-    heroToggleBtn: LinearLayout
+    heroToggleButton: LinearLayout
     heroToggleSpinner: ProgressBar
     heroToggleIcon: ImageView
     heroToggleText: TextView
@@ -43,29 +44,29 @@ class HomeScreen:
     strategyTabs: [LinearLayout]
     strategyTabIcons: [ImageView]
     strategyTabTexts: [TextView]
-    strategyDescTv: TextView
-    strategyDisabledHintTv: TextView
+    strategyDescriptionView: TextView
+    strategyDisabledHintView: TextView
 
-    selIconBadge: FrameLayout
-    selTitleTv: TextView
-    selSubTv: TextView
-    selRunningBadge: TextView
-    selProgressBox: LinearLayout
-    selWavyProgress: WavyProgressView
-    selProgressSummary: TextView
-    selStatusBox: LinearLayout
-    selStatusTv: TextView
-    selDivider: View
-    selSwitchRow: LinearLayout
-    selSwitch: M3Switch
-    selActionBtn: LinearLayout
-    selActionSpinner: ProgressBar
-    selActionIcon: ImageView
-    selActionText: TextView
+    selectionIconBadge: FrameLayout
+    selectionTitleView: TextView
+    selectionSubtitleView: TextView
+    selectionRunningBadge: TextView
+    selectionProgressBox: LinearLayout
+    selectionWavyProgress: WavyProgressView
+    selectionProgressSummary: TextView
+    selectionStatusBox: LinearLayout
+    selectionStatusView: TextView
+    selectionDivider: View
+    selectionSwitchRow: LinearLayout
+    selectionSwitch: M3Switch
+    selectionActionButton: LinearLayout
+    selectionActionSpinner: ProgressBar
+    selectionActionIcon: ImageView
+    selectionActionText: TextView
 
-    batterySubTv: TextView
+    batterySubtitleView: TextView
     batteryDoneBadge: LinearLayout
-    batteryActionBtn: TextView
+    batteryActionButton: TextView
 
     init(ctx: Context, theme: ObhodTheme, bridge: ObhodUiBridge, onOpenProxy: Runnable):
         self.ctx = ctx
@@ -73,62 +74,58 @@ class HomeScreen:
         self.bridge = bridge
         self.onOpenProxy = onOpenProxy
         self.heroActiveState = -1
+        val scrollView = ScrollView(ctx)
+        scrollView.setFillViewport(true)
+        self.root = scrollView
+        val outerColumn = LinearLayout(ctx)
+        outerColumn.setOrientation(LinearLayout.VERTICAL)
+        outerColumn.setGravity(Gravity.CENTER_HORIZONTAL)
+        scrollView.addView(outerColumn)
 
-        val scroll = ScrollView(ctx)
-        scroll.setFillViewport(true)
-        self.root = scroll
-
-        val outerCol = LinearLayout(ctx)
-        outerCol.setOrientation(LinearLayout.VERTICAL)
-        outerCol.setGravity(Gravity.CENTER_HORIZONTAL)
-        scroll.addView(outerCol)
-
-        val contentCol = LinearLayout(ctx)
-        contentCol.setOrientation(LinearLayout.VERTICAL)
-        val p16 = UiKit.dp(ctx, 16)
-        contentCol.setPadding(p16, p16, p16, UiKit.dp(ctx, 100))
+        val contentColumn = LinearLayout(ctx)
+        contentColumn.setOrientation(LinearLayout.VERTICAL)
+        val padding16 = UiKit.dp(ctx, 16)
+        contentColumn.setPadding(padding16, padding16, padding16, UiKit.dp(ctx, 100))
         val screenWidthDp = ctx.getResources().getConfiguration().screenWidthDp
-        val maxW = screenWidthDp >= 840 ? UiKit.dp(ctx, 1040) : LinearLayout.LayoutParams.MATCH_PARENT
-        outerCol.addView(contentCol, LinearLayout.LayoutParams(maxW, LinearLayout.LayoutParams.WRAP_CONTENT))
+        val maxContentWidth = screenWidthDp >= 840 ? UiKit.dp(ctx, 1040) : LinearLayout.LayoutParams.MATCH_PARENT
+        outerColumn.addView(contentColumn, LinearLayout.LayoutParams(maxContentWidth, LinearLayout.LayoutParams.WRAP_CONTENT))
 
-        val headerTv = UiKit.makeText(ctx, "Обход", 30.0f, theme.onSurface, true, false, -0.02f)
-        headerTv.setPadding(UiKit.dp(ctx, 4), UiKit.dp(ctx, 6), 0, UiKit.dp(ctx, 16))
-        contentCol.addView(headerTv)
+        val headerText = UiKit.makeText(ctx, "Обход", 30.0f, theme.onSurface, true, false, -0.02f)
+        headerText.setPadding(UiKit.dp(ctx, 4), UiKit.dp(ctx, 6), 0, UiKit.dp(ctx, 16))
+        contentColumn.addView(headerText)
 
         val twoPane = screenWidthDp >= 840
         if twoPane:
-            val row = LinearLayout(ctx)
-            row.setOrientation(LinearLayout.HORIZONTAL)
-            val leftCol = LinearLayout(ctx)
-            leftCol.setOrientation(LinearLayout.VERTICAL)
-            val rightCol = LinearLayout(ctx)
-            rightCol.setOrientation(LinearLayout.VERTICAL)
-            self.buildHeroCard(leftCol)
-            leftCol.addView(UiKit.makeSpacer(ctx, 0, p16))
-            self.buildMtProxyCard(leftCol)
-            leftCol.addView(UiKit.makeSpacer(ctx, 0, p16))
-            self.buildStrategySection(leftCol)
-
-            self.buildStrategySelectionCard(rightCol)
-            rightCol.addView(UiKit.makeSpacer(ctx, 0, p16))
-            self.buildSettingsSection(rightCol)
-
-            val leftLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.05f)
-            val rightLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
-            rightLp.leftMargin = p16
-            row.addView(leftCol, leftLp)
-            row.addView(rightCol, rightLp)
-            contentCol.addView(row)
+            val columnsRow = LinearLayout(ctx)
+            columnsRow.setOrientation(LinearLayout.HORIZONTAL)
+            val leftColumn = LinearLayout(ctx)
+            leftColumn.setOrientation(LinearLayout.VERTICAL)
+            val rightColumn = LinearLayout(ctx)
+            rightColumn.setOrientation(LinearLayout.VERTICAL)
+            self.buildHeroCard(leftColumn)
+            leftColumn.addView(UiKit.makeSpacer(ctx, 0, padding16))
+            self.buildMtProxyCard(leftColumn)
+            leftColumn.addView(UiKit.makeSpacer(ctx, 0, padding16))
+            self.buildStrategySection(leftColumn)
+            self.buildStrategySelectionCard(rightColumn)
+            rightColumn.addView(UiKit.makeSpacer(ctx, 0, padding16))
+            self.buildSettingsSection(rightColumn)
+            val leftLayoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.05f)
+            val rightLayoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
+            rightLayoutParams.leftMargin = padding16
+            columnsRow.addView(leftColumn, leftLayoutParams)
+            columnsRow.addView(rightColumn, rightLayoutParams)
+            contentColumn.addView(columnsRow)
         else:
-            self.buildHeroCard(contentCol)
-            contentCol.addView(UiKit.makeSpacer(ctx, 0, p16))
-            self.buildMtProxyCard(contentCol)
-            contentCol.addView(UiKit.makeSpacer(ctx, 0, p16))
-            self.buildStrategySection(contentCol)
-            contentCol.addView(UiKit.makeSpacer(ctx, 0, p16))
-            self.buildStrategySelectionCard(contentCol)
-            contentCol.addView(UiKit.makeSpacer(ctx, 0, p16))
-            self.buildSettingsSection(contentCol)
+            self.buildHeroCard(contentColumn)
+            contentColumn.addView(UiKit.makeSpacer(ctx, 0, padding16))
+            self.buildMtProxyCard(contentColumn)
+            contentColumn.addView(UiKit.makeSpacer(ctx, 0, padding16))
+            self.buildStrategySection(contentColumn)
+            contentColumn.addView(UiKit.makeSpacer(ctx, 0, padding16))
+            self.buildStrategySelectionCard(contentColumn)
+            contentColumn.addView(UiKit.makeSpacer(ctx, 0, padding16))
+            self.buildSettingsSection(contentColumn)
 
     fn buildHeroCard(parent: LinearLayout) -> void:
         val ctx = self.ctx
@@ -136,41 +133,41 @@ class HomeScreen:
         val card = LinearLayout(ctx)
         card.setOrientation(LinearLayout.VERTICAL)
         card.setGravity(Gravity.CENTER_HORIZONTAL)
-        val p24 = UiKit.dp(ctx, 24)
-        card.setPadding(p24, p24, p24, p24)
+        val padding24 = UiKit.dp(ctx, 24)
+        card.setPadding(padding24, padding24, padding24, padding24)
         card.setClipToOutline(true)
         self.heroCard = card
         parent.addView(card)
 
-        val outer = FrameLayout(ctx)
-        val s72 = UiKit.dp(ctx, 72)
-        outer.setLayoutParams(LinearLayout.LayoutParams(s72, s72))
-        outer.setClipToOutline(true)
-        self.heroOuterRing = outer
+        val outerRing = FrameLayout(ctx)
+        val outerRingSize = UiKit.dp(ctx, 72)
+        outerRing.setLayoutParams(LinearLayout.LayoutParams(outerRingSize, outerRingSize))
+        outerRing.setClipToOutline(true)
+        self.heroOuterRing = outerRing
 
-        val inner = FrameLayout(ctx)
-        val s54 = UiKit.dp(ctx, 54)
-        val innerLp = FrameLayout.LayoutParams(s54, s54)
-        innerLp.gravity = Gravity.CENTER
-        inner.setClipToOutline(true)
-        outer.addView(inner, innerLp)
-        self.heroInnerEmblem = inner
+        val innerEmblem = FrameLayout(ctx)
+        val innerEmblemSize = UiKit.dp(ctx, 54)
+        val innerEmblemLayoutParams = FrameLayout.LayoutParams(innerEmblemSize, innerEmblemSize)
+        innerEmblemLayoutParams.gravity = Gravity.CENTER
+        innerEmblem.setClipToOutline(true)
+        outerRing.addView(innerEmblem, innerEmblemLayoutParams)
+        self.heroInnerEmblem = innerEmblem
 
-        val sp = ProgressBar(ctx)
-        sp.setIndeterminate(true)
-        sp.setIndeterminateTintList(ColorStateList.valueOf(theme.primary))
-        val spLp = FrameLayout.LayoutParams(UiKit.dp(ctx, 24), UiKit.dp(ctx, 24))
-        spLp.gravity = Gravity.CENTER
-        inner.addView(sp, spLp)
-        self.heroSpinner = sp
+        val spinner = ProgressBar(ctx)
+        spinner.setIndeterminate(true)
+        spinner.setIndeterminateTintList(ColorStateList.valueOf(theme.primary))
+        val spinnerLayoutParams = FrameLayout.LayoutParams(UiKit.dp(ctx, 24), UiKit.dp(ctx, 24))
+        spinnerLayoutParams.gravity = Gravity.CENTER
+        innerEmblem.addView(spinner, spinnerLayoutParams)
+        self.heroSpinner = spinner
 
-        val iv = UiKit.makeIcon(ctx, self.bridge.iconShield(), UiKit.dp(ctx, 28), theme.onSurfaceVariant)
-        val ivLp = FrameLayout.LayoutParams(UiKit.dp(ctx, 28), UiKit.dp(ctx, 28))
-        ivLp.gravity = Gravity.CENTER
-        inner.addView(iv, ivLp)
-        self.heroIcon = iv
+        val icon = UiKit.makeIcon(ctx, self.bridge.iconShield(), UiKit.dp(ctx, 28), theme.onSurfaceVariant)
+        val iconLayoutParams = FrameLayout.LayoutParams(UiKit.dp(ctx, 28), UiKit.dp(ctx, 28))
+        iconLayoutParams.gravity = Gravity.CENTER
+        innerEmblem.addView(icon, iconLayoutParams)
+        self.heroIcon = icon
 
-        card.addView(outer)
+        card.addView(outerRing)
         card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 16)))
 
         self.heroTitle = UiKit.makeText(ctx, "", 24.0f, theme.onSurface, true, false, -0.01f)
@@ -190,34 +187,34 @@ class HomeScreen:
 
         card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 16)))
 
-        val btn = LinearLayout(ctx)
-        btn.setOrientation(LinearLayout.HORIZONTAL)
-        btn.setGravity(Gravity.CENTER)
-        btn.setMinimumHeight(UiKit.dp(ctx, 54))
-        btn.setPadding(UiKit.dp(ctx, 20), UiKit.dp(ctx, 14), UiKit.dp(ctx, 20), UiKit.dp(ctx, 14))
-        btn.setClipToOutline(true)
-        btn.setClickable(true)
-        btn.setFocusable(true)
-        btn.setOnClickListener(|_v| => self.bridge.onToggle())
-        btn.setLayoutParams(LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        self.heroToggleBtn = btn
+        val toggleButton = LinearLayout(ctx)
+        toggleButton.setOrientation(LinearLayout.HORIZONTAL)
+        toggleButton.setGravity(Gravity.CENTER)
+        toggleButton.setMinimumHeight(UiKit.dp(ctx, 54))
+        toggleButton.setPadding(UiKit.dp(ctx, 20), UiKit.dp(ctx, 14), UiKit.dp(ctx, 20), UiKit.dp(ctx, 14))
+        toggleButton.setClipToOutline(true)
+        toggleButton.setClickable(true)
+        toggleButton.setFocusable(true)
+        toggleButton.setOnClickListener(|_v| => self.bridge.onToggle())
+        toggleButton.setLayoutParams(LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        self.heroToggleButton = toggleButton
 
-        val btnSp = ProgressBar(ctx)
-        btnSp.setIndeterminate(true)
-        btnSp.setIndeterminateTintList(ColorStateList.valueOf(theme.onPrimary))
-        btnSp.setLayoutParams(LinearLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20)))
-        btn.addView(btnSp)
-        self.heroToggleSpinner = btnSp
+        val toggleSpinner = ProgressBar(ctx)
+        toggleSpinner.setIndeterminate(true)
+        toggleSpinner.setIndeterminateTintList(ColorStateList.valueOf(theme.onPrimary))
+        toggleSpinner.setLayoutParams(LinearLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20)))
+        toggleButton.addView(toggleSpinner)
+        self.heroToggleSpinner = toggleSpinner
 
-        val btnIv = UiKit.makeIcon(ctx, self.bridge.iconPlay(), UiKit.dp(ctx, 20), theme.onPrimary)
-        btn.addView(btnIv)
-        self.heroToggleIcon = btnIv
+        val toggleIcon = UiKit.makeIcon(ctx, self.bridge.iconPlay(), UiKit.dp(ctx, 20), theme.onPrimary)
+        toggleButton.addView(toggleIcon)
+        self.heroToggleIcon = toggleIcon
 
-        btn.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 8), 0))
+        toggleButton.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 8), 0))
         self.heroToggleText = UiKit.makeText(ctx, "", 15.0f, theme.onPrimary, true, false)
-        btn.addView(self.heroToggleText)
+        toggleButton.addView(self.heroToggleText)
 
-        card.addView(btn)
+        card.addView(toggleButton)
 
     fn buildMtProxyCard(parent: LinearLayout) -> void:
         val ctx = self.ctx
@@ -226,7 +223,7 @@ class HomeScreen:
         card.setOrientation(LinearLayout.HORIZONTAL)
         card.setGravity(Gravity.CENTER_VERTICAL)
         card.setPadding(UiKit.dp(ctx, 16), UiKit.dp(ctx, 14), UiKit.dp(ctx, 16), UiKit.dp(ctx, 14))
-        card.setBackground(UiKit.rippleBg(UiKit.roundedBg(theme.secondaryContainer, UiKit.dpF(ctx, 32.0f), UiKit.withAlpha(theme.outlineVariant, 0.65f), UiKit.dp(ctx, 1)), UiKit.withAlpha(theme.primary, 0.10f), UiKit.dpF(ctx, 32.0f)))
+        card.setBackground(UiKit.rippleBg(UiKit.roundedBg(theme.secondaryContainer, UiKit.dpFloat(ctx, 32.0f), UiKit.withAlpha(theme.outlineVariant, 0.65f), UiKit.dp(ctx, 1)), UiKit.withAlpha(theme.primary, 0.10f), UiKit.dpFloat(ctx, 32.0f)))
         card.setClipToOutline(true)
         card.setClickable(true)
         card.setFocusable(true)
@@ -236,58 +233,57 @@ class HomeScreen:
         })
 
         val badge = FrameLayout(ctx)
-        val s44 = UiKit.dp(ctx, 44)
-        badge.setLayoutParams(LinearLayout.LayoutParams(s44, s44))
+        val badgeSize = UiKit.dp(ctx, 44)
+        badge.setLayoutParams(LinearLayout.LayoutParams(badgeSize, badgeSize))
         badge.setBackground(UiKit.pillBg(theme.primary))
         badge.setClipToOutline(true)
         val keyIcon = UiKit.makeSmartIcon(ctx, self.bridge, M3VectorDrawable.ICON_KEY, UiKit.dp(ctx, 20), theme.onPrimary)
-        val keyLp = FrameLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20))
-        keyLp.gravity = Gravity.CENTER
-        badge.addView(keyIcon, keyLp)
+        val keyIconLayoutParams = FrameLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20))
+        keyIconLayoutParams.gravity = Gravity.CENTER
+        badge.addView(keyIcon, keyIconLayoutParams)
         card.addView(badge)
 
         card.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 16), 0))
 
-        val col = LinearLayout(ctx)
-        col.setOrientation(LinearLayout.VERTICAL)
-        col.addView(UiKit.makeText(ctx, "MTProxy для Telegram", 16.0f, theme.onSecondaryContainer, true, false))
-        col.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 2)))
-        col.addView(UiKit.makeText(ctx, "Прокси без VPN · открыть и подключить", 12.0f, UiKit.withAlpha(theme.onSecondaryContainer, 0.78f), false, false))
-        card.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f))
+        val textColumn = LinearLayout(ctx)
+        textColumn.setOrientation(LinearLayout.VERTICAL)
+        textColumn.addView(UiKit.makeText(ctx, "MTProxy для Telegram", 16.0f, theme.onSecondaryContainer, true, false))
+        textColumn.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 2)))
+        textColumn.addView(UiKit.makeText(ctx, "Прокси без VPN · открыть и подключить", 12.0f, UiKit.withAlpha(theme.onSecondaryContainer, 0.78f), false, false))
+        card.addView(textColumn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f))
 
         val arrowBadge = FrameLayout(ctx)
-        val s36 = UiKit.dp(ctx, 36)
-        arrowBadge.setLayoutParams(LinearLayout.LayoutParams(s36, s36))
+        val arrowBadgeSize = UiKit.dp(ctx, 36)
+        arrowBadge.setLayoutParams(LinearLayout.LayoutParams(arrowBadgeSize, arrowBadgeSize))
         arrowBadge.setBackground(UiKit.pillBg(theme.surfaceContainerLowest))
         arrowBadge.setClipToOutline(true)
-        val arrowIv = UiKit.makeVectorIcon(ctx, M3VectorDrawable.ICON_CHEVRON_RIGHT, UiKit.dp(ctx, 20), theme.onSurface)
-        val arrowLp = FrameLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20))
-        arrowLp.gravity = Gravity.CENTER
-        arrowBadge.addView(arrowIv, arrowLp)
+        val arrowIcon = UiKit.makeVectorIcon(ctx, M3VectorDrawable.ICON_CHEVRON_RIGHT, UiKit.dp(ctx, 20), theme.onSurface)
+        val arrowIconLayoutParams = FrameLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20))
+        arrowIconLayoutParams.gravity = Gravity.CENTER
+        arrowBadge.addView(arrowIcon, arrowIconLayoutParams)
         card.addView(arrowBadge)
-
         parent.addView(card)
 
     fn buildStrategySection(parent: LinearLayout) -> void:
         val ctx = self.ctx
         val theme = self.theme
-        val hdr = UiKit.makeText(ctx, "Режим обхода", 16.0f, theme.onSurfaceVariant, true, false)
-        hdr.setPadding(UiKit.dp(ctx, 4), 0, UiKit.dp(ctx, 4), UiKit.dp(ctx, 12))
-        parent.addView(hdr)
+        val sectionTitle = UiKit.makeText(ctx, "Режим обхода", 16.0f, theme.onSurfaceVariant, true, false)
+        sectionTitle.setPadding(UiKit.dp(ctx, 4), 0, UiKit.dp(ctx, 4), UiKit.dp(ctx, 12))
+        parent.addView(sectionTitle)
 
         val card = LinearLayout(ctx)
         card.setOrientation(LinearLayout.VERTICAL)
-        val p16 = UiKit.dp(ctx, 16)
-        card.setPadding(p16, p16, p16, p16)
-        card.setBackground(UiKit.roundedBg(theme.surfaceContainerLow, UiKit.dpF(ctx, 32.0f), UiKit.withAlpha(theme.outlineVariant, 0.55f), UiKit.dp(ctx, 1)))
+        val padding16 = UiKit.dp(ctx, 16)
+        card.setPadding(padding16, padding16, padding16, padding16)
+        card.setBackground(UiKit.roundedBg(theme.surfaceContainerLow, UiKit.dpFloat(ctx, 32.0f), UiKit.withAlpha(theme.outlineVariant, 0.55f), UiKit.dp(ctx, 1)))
         card.setClipToOutline(true)
 
-        val tabsOuter = LinearLayout(ctx)
-        tabsOuter.setOrientation(LinearLayout.HORIZONTAL)
-        val p4 = UiKit.dp(ctx, 4)
-        tabsOuter.setPadding(p4, p4, p4, p4)
-        tabsOuter.setBackground(UiKit.pillBg(theme.surfaceContainerHighest))
-        tabsOuter.setClipToOutline(true)
+        val tabsContainer = LinearLayout(ctx)
+        tabsContainer.setOrientation(LinearLayout.HORIZONTAL)
+        val padding4 = UiKit.dp(ctx, 4)
+        tabsContainer.setPadding(padding4, padding4, padding4, padding4)
+        tabsContainer.setBackground(UiKit.pillBg(theme.surfaceContainerHighest))
+        tabsContainer.setClipToOutline(true)
 
         val count = self.bridge.strategyCount()
         self.strategyTabs = [LinearLayout; count]
@@ -303,215 +299,199 @@ class HomeScreen:
             tab.setClipToOutline(true)
             tab.setClickable(true)
             tab.setFocusable(true)
-            val idx = i
-            tab.setOnClickListener(|_v| => self.bridge.onStrategySelected(idx))
+            val tabIndex = i
+            tab.setOnClickListener(|_v| => self.bridge.onStrategySelected(tabIndex))
 
-            val isRoot = self.bridge.isRootStrategy(i)
-            val iv = isRoot ? UiKit.makeSmartIcon(ctx, self.bridge, M3VectorDrawable.ICON_ADMIN, UiKit.dp(ctx, 18), theme.onSurfaceVariant) : UiKit.makeIcon(ctx, self.bridge.iconShield(), UiKit.dp(ctx, 16), theme.onSurfaceVariant)
-            tab.addView(iv)
+            val isRootStrategy = self.bridge.isRootStrategy(i)
+            val icon = isRootStrategy ? UiKit.makeSmartIcon(ctx, self.bridge, M3VectorDrawable.ICON_ADMIN, UiKit.dp(ctx, 18), theme.onSurfaceVariant) : UiKit.makeIcon(ctx, self.bridge.iconShield(), UiKit.dp(ctx, 16), theme.onSurfaceVariant)
+            tab.addView(icon)
             tab.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 6), 0))
-            val tv = UiKit.makeText(ctx, self.bridge.strategyTitle(i), 13.0f, theme.onSurfaceVariant, true, false)
-            tv.setSingleLine(true)
-            tab.addView(tv)
+            val tabText = UiKit.makeText(ctx, self.bridge.strategyTitle(i), 13.0f, theme.onSurfaceVariant, true, false)
+            tabText.setSingleLine(true)
+            tab.addView(tabText)
 
-            val tabLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
+            val tabLayoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
             if i > 0:
-                tabLp.leftMargin = p4
-            tabsOuter.addView(tab, tabLp)
+                tabLayoutParams.leftMargin = padding4
+            tabsContainer.addView(tab, tabLayoutParams)
 
             self.strategyTabs[i] = tab
-            self.strategyTabIcons[i] = iv
-            self.strategyTabTexts[i] = tv
+            self.strategyTabIcons[i] = icon
+            self.strategyTabTexts[i] = tabText
 
-        card.addView(tabsOuter)
+        card.addView(tabsContainer)
         card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 12)))
 
-        self.strategyDescTv = UiKit.makeText(ctx, "", 14.0f, theme.onSurfaceVariant, false, false)
-        card.addView(self.strategyDescTv)
+        self.strategyDescriptionView = UiKit.makeText(ctx, "", 14.0f, theme.onSurfaceVariant, false, false)
+        card.addView(self.strategyDescriptionView)
 
-        self.strategyDisabledHintTv = UiKit.makeText(ctx, "Смена профиля доступна после выключения обхода", 12.0f, UiKit.withAlpha(theme.onSurfaceVariant, 0.8f), false, false)
-        self.strategyDisabledHintTv.setPadding(0, UiKit.dp(ctx, 8), 0, 0)
-        card.addView(self.strategyDisabledHintTv)
+        self.strategyDisabledHintView = UiKit.makeText(ctx, "Смена профиля доступна после выключения обхода", 12.0f, UiKit.withAlpha(theme.onSurfaceVariant, 0.8f), false, false)
+        self.strategyDisabledHintView.setPadding(0, UiKit.dp(ctx, 8), 0, 0)
+        card.addView(self.strategyDisabledHintView)
 
         parent.addView(card)
 
+    # that's already THE tower of babel
+    #
+    # like what the fuck bro, have i drunk when i wrote this?
     fn buildStrategySelectionCard(parent: LinearLayout) -> void:
         val ctx = self.ctx
         val theme = self.theme
         val card = LinearLayout(ctx)
         card.setOrientation(LinearLayout.VERTICAL)
-        val p16 = UiKit.dp(ctx, 16)
-        card.setPadding(p16, p16, p16, p16)
-        card.setBackground(UiKit.roundedBg(theme.surfaceContainerLow, UiKit.dpF(ctx, 32.0f), UiKit.withAlpha(theme.outlineVariant, 0.55f), UiKit.dp(ctx, 1)))
+        val padding16 = UiKit.dp(ctx, 16)
+        card.setPadding(padding16, padding16, padding16, padding16)
+        card.setBackground(UiKit.roundedBg(theme.surfaceContainerLow, UiKit.dpFloat(ctx, 32.0f), UiKit.withAlpha(theme.outlineVariant, 0.55f), UiKit.dp(ctx, 1)))
         card.setClipToOutline(true)
-
-        val hdrRow = LinearLayout(ctx)
-        hdrRow.setOrientation(LinearLayout.HORIZONTAL)
-        hdrRow.setGravity(Gravity.CENTER_VERTICAL)
-
+        val headerRow = LinearLayout(ctx)
+        headerRow.setOrientation(LinearLayout.HORIZONTAL)
+        headerRow.setGravity(Gravity.CENTER_VERTICAL)
         val badge = FrameLayout(ctx)
-        val s44 = UiKit.dp(ctx, 44)
-        badge.setLayoutParams(LinearLayout.LayoutParams(s44, s44))
+        val badgeSize = UiKit.dp(ctx, 44)
+        badge.setLayoutParams(LinearLayout.LayoutParams(badgeSize, badgeSize))
         badge.setBackground(UiKit.pillBg(theme.primaryContainer))
         badge.setClipToOutline(true)
-        self.selIconBadge = badge
-        hdrRow.addView(badge)
-
-        hdrRow.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 16), 0))
-
-        val titleCol = LinearLayout(ctx)
-        titleCol.setOrientation(LinearLayout.VERTICAL)
-        self.selTitleTv = UiKit.makeText(ctx, "", 16.0f, theme.onSurface, true, false)
-        self.selSubTv = UiKit.makeText(ctx, "", 12.0f, theme.onSurfaceVariant, false, false)
-        titleCol.addView(self.selTitleTv)
-        titleCol.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 2)))
-        titleCol.addView(self.selSubTv)
-        hdrRow.addView(titleCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f))
-
-        self.selRunningBadge = UiKit.makeText(ctx, "ИДЁТ", 11.0f, theme.onPrimary, true, false)
-        self.selRunningBadge.setPadding(UiKit.dp(ctx, 12), UiKit.dp(ctx, 6), UiKit.dp(ctx, 12), UiKit.dp(ctx, 6))
-        self.selRunningBadge.setBackground(UiKit.pillBg(theme.primary))
-        self.selRunningBadge.setLetterSpacing(0.06f)
-        hdrRow.addView(self.selRunningBadge)
-
-        card.addView(hdrRow)
-
-        val progBox = LinearLayout(ctx)
-        progBox.setOrientation(LinearLayout.VERTICAL)
-        progBox.setPadding(p16, p16, p16, p16)
-        progBox.setBackground(UiKit.roundedBg(theme.surfaceContainerHigh, UiKit.dpF(ctx, 24.0f)))
-        progBox.setClipToOutline(true)
-        val progLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        progLp.topMargin = p16
-        progBox.setLayoutParams(progLp)
-        self.selProgressBox = progBox
-
+        self.selectionIconBadge = badge
+        headerRow.addView(badge)
+        headerRow.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 16), 0))
+        val titleColumn = LinearLayout(ctx)
+        titleColumn.setOrientation(LinearLayout.VERTICAL)
+        self.selectionTitleView = UiKit.makeText(ctx, "", 16.0f, theme.onSurface, true, false)
+        self.selectionSubtitleView = UiKit.makeText(ctx, "", 12.0f, theme.onSurfaceVariant, false, false)
+        titleColumn.addView(self.selectionTitleView)
+        titleColumn.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 2)))
+        titleColumn.addView(self.selectionSubtitleView)
+        headerRow.addView(titleColumn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f))
+        self.selectionRunningBadge = UiKit.makeText(ctx, "ИДЁТ", 11.0f, theme.onPrimary, true, false)
+        self.selectionRunningBadge.setPadding(UiKit.dp(ctx, 12), UiKit.dp(ctx, 6), UiKit.dp(ctx, 12), UiKit.dp(ctx, 6))
+        self.selectionRunningBadge.setBackground(UiKit.pillBg(theme.primary))
+        self.selectionRunningBadge.setLetterSpacing(0.06f)
+        headerRow.addView(self.selectionRunningBadge)
+        card.addView(headerRow)
+        val progressBox = LinearLayout(ctx)
+        progressBox.setOrientation(LinearLayout.VERTICAL)
+        progressBox.setPadding(padding16, padding16, padding16, padding16)
+        progressBox.setBackground(UiKit.roundedBg(theme.surfaceContainerHigh, UiKit.dpFloat(ctx, 24.0f)))
+        progressBox.setClipToOutline(true)
+        val progressLayoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        progressLayoutParams.topMargin = padding16
+        progressBox.setLayoutParams(progressLayoutParams)
+        self.selectionProgressBox = progressBox
         val wavy = WavyProgressView(ctx, theme.primary, theme.surfaceContainerHighest)
         wavy.setLayoutParams(LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiKit.dp(ctx, 14)))
-        self.selWavyProgress = wavy
-        progBox.addView(wavy)
-        progBox.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 8)))
-        self.selProgressSummary = UiKit.makeText(ctx, "", 11.0f, theme.onSurfaceVariant, false, false)
-        self.selProgressSummary.setSingleLine(true)
-        progBox.addView(self.selProgressSummary)
-        card.addView(progBox)
-
+        self.selectionWavyProgress = wavy
+        progressBox.addView(wavy)
+        progressBox.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 8)))
+        self.selectionProgressSummary = UiKit.makeText(ctx, "", 11.0f, theme.onSurfaceVariant, false, false)
+        self.selectionProgressSummary.setSingleLine(true)
+        progressBox.addView(self.selectionProgressSummary)
+        card.addView(progressBox)
         val statusBox = LinearLayout(ctx)
         statusBox.setOrientation(LinearLayout.VERTICAL)
         statusBox.setPadding(UiKit.dp(ctx, 12), UiKit.dp(ctx, 10), UiKit.dp(ctx, 12), UiKit.dp(ctx, 10))
-        statusBox.setBackground(UiKit.roundedBg(theme.surfaceContainer, UiKit.dpF(ctx, 16.0f)))
+        statusBox.setBackground(UiKit.roundedBg(theme.surfaceContainer, UiKit.dpFloat(ctx, 16.0f)))
         statusBox.setClipToOutline(true)
-        val stLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        stLp.topMargin = p16
-        statusBox.setLayoutParams(stLp)
-        self.selStatusBox = statusBox
-        self.selStatusTv = UiKit.makeText(ctx, "", 12.0f, theme.onSurfaceVariant, false, false)
-        self.selStatusTv.setMaxLines(2)
-        statusBox.addView(self.selStatusTv)
+        val statusLayoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        statusLayoutParams.topMargin = padding16
+        statusBox.setLayoutParams(statusLayoutParams)
+        self.selectionStatusBox = statusBox
+        self.selectionStatusView = UiKit.makeText(ctx, "", 12.0f, theme.onSurfaceVariant, false, false)
+        self.selectionStatusView.setMaxLines(2)
+        statusBox.addView(self.selectionStatusView)
         card.addView(statusBox)
-
-        self.selDivider = UiKit.makeDivider(ctx, UiKit.withAlpha(theme.outlineVariant, 0.6f))
-        val divLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiKit.dp(ctx, 1))
-        divLp.topMargin = p16
-        self.selDivider.setLayoutParams(divLp)
-        card.addView(self.selDivider)
-
-        val swRow = LinearLayout(ctx)
-        swRow.setOrientation(LinearLayout.HORIZONTAL)
-        swRow.setGravity(Gravity.CENTER_VERTICAL)
-        swRow.setPadding(0, UiKit.dp(ctx, 4), 0, UiKit.dp(ctx, 4))
-        val swLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        swLp.topMargin = UiKit.dp(ctx, 12)
-        swRow.setLayoutParams(swLp)
-        swRow.setClickable(true)
-        swRow.setOnClickListener(|_v| => self.selSwitch.toggle())
-        self.selSwitchRow = swRow
-
-        val swCol = LinearLayout(ctx)
-        swCol.setOrientation(LinearLayout.VERTICAL)
-        swCol.addView(UiKit.makeText(ctx, "Полный анализ", 14.0f, theme.onSurface, true, false))
-        swCol.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 2)))
-        swCol.addView(UiKit.makeText(ctx, "Перебор всех стратегий в поиске лучшей из всех. Занимает больше времени перебора.", 12.0f, theme.onSurfaceVariant, false, false))
-        val swColLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
-        swColLp.rightMargin = p16
-        swRow.addView(swCol, swColLp)
-
-        val sw = M3Switch(ctx, theme)
-        sw.setOnCheckedListener(|checked| => self.bridge.onByeByeDpiFullAnalysisChanged(checked))
-        swRow.addView(sw)
-        self.selSwitch = sw
-        card.addView(swRow)
-
-        card.addView(UiKit.makeSpacer(ctx, 0, p16))
-
-        val actionBtn = LinearLayout(ctx)
-        actionBtn.setOrientation(LinearLayout.HORIZONTAL)
-        actionBtn.setGravity(Gravity.CENTER)
-        actionBtn.setMinimumHeight(UiKit.dp(ctx, 48))
-        actionBtn.setPadding(UiKit.dp(ctx, 18), UiKit.dp(ctx, 12), UiKit.dp(ctx, 18), UiKit.dp(ctx, 12))
-        actionBtn.setBackground(UiKit.rippleBg(UiKit.pillBg(theme.primaryContainer), UiKit.withAlpha(theme.onPrimaryContainer, 0.14f), 9999.0f))
-        actionBtn.setClipToOutline(true)
-        actionBtn.setClickable(true)
-        actionBtn.setFocusable(true)
-        actionBtn.setOnClickListener(|_v| => self.bridge.onRunAutoSelection())
-        actionBtn.setLayoutParams(LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        self.selActionBtn = actionBtn
-
-        val actSp = ProgressBar(ctx)
-        actSp.setIndeterminate(true)
-        actSp.setIndeterminateTintList(ColorStateList.valueOf(theme.onPrimaryContainer))
-        actSp.setLayoutParams(LinearLayout.LayoutParams(UiKit.dp(ctx, 18), UiKit.dp(ctx, 18)))
-        actionBtn.addView(actSp)
-        self.selActionSpinner = actSp
-
-        self.selActionIcon = UiKit.makeSmartIcon(ctx, self.bridge, M3VectorDrawable.ICON_RESTART, UiKit.dp(ctx, 18), theme.onPrimaryContainer)
-        actionBtn.addView(self.selActionIcon)
-
-        actionBtn.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 8), 0))
-        self.selActionText = UiKit.makeText(ctx, "", 14.0f, theme.onPrimaryContainer, true, false)
-        actionBtn.addView(self.selActionText)
-        card.addView(actionBtn)
-
+        self.selectionDivider = UiKit.makeDivider(ctx, UiKit.withAlpha(theme.outlineVariant, 0.6f))
+        val dividerLayoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiKit.dp(ctx, 1))
+        dividerLayoutParams.topMargin = padding16
+        self.selectionDivider.setLayoutParams(dividerLayoutParams)
+        card.addView(self.selectionDivider)
+        val fullAnalysisRow = LinearLayout(ctx)
+        fullAnalysisRow.setOrientation(LinearLayout.HORIZONTAL)
+        fullAnalysisRow.setGravity(Gravity.CENTER_VERTICAL)
+        fullAnalysisRow.setPadding(0, UiKit.dp(ctx, 4), 0, UiKit.dp(ctx, 4))
+        val fullAnalysisRowLayoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        fullAnalysisRowLayoutParams.topMargin = UiKit.dp(ctx, 12)
+        fullAnalysisRow.setLayoutParams(fullAnalysisRowLayoutParams)
+        fullAnalysisRow.setClickable(true)
+        fullAnalysisRow.setOnClickListener(|_v| => self.selectionSwitch.toggle())
+        self.selectionSwitchRow = fullAnalysisRow
+        val fullAnalysisColumn = LinearLayout(ctx)
+        fullAnalysisColumn.setOrientation(LinearLayout.VERTICAL)
+        fullAnalysisColumn.addView(UiKit.makeText(ctx, "Полный анализ", 14.0f, theme.onSurface, true, false))
+        fullAnalysisColumn.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 2)))
+        fullAnalysisColumn.addView(UiKit.makeText(ctx, "Перебор всех стратегий в поиске лучшей из всех. Занимает больше времени перебора.", 12.0f, theme.onSurfaceVariant, false, false))
+        val fullAnalysisColumnLayoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
+        fullAnalysisColumnLayoutParams.rightMargin = padding16
+        fullAnalysisRow.addView(fullAnalysisColumn, fullAnalysisColumnLayoutParams)
+        val fullAnalysisSwitch = M3Switch(ctx, theme)
+        fullAnalysisSwitch.setOnCheckedListener(|checked| => self.bridge.onByeByeDpiFullAnalysisChanged(checked))
+        fullAnalysisRow.addView(fullAnalysisSwitch)
+        self.selectionSwitch = fullAnalysisSwitch
+        card.addView(fullAnalysisRow)
+        card.addView(UiKit.makeSpacer(ctx, 0, padding16))
+        val actionButton = LinearLayout(ctx)
+        actionButton.setOrientation(LinearLayout.HORIZONTAL)
+        actionButton.setGravity(Gravity.CENTER)
+        actionButton.setMinimumHeight(UiKit.dp(ctx, 48))
+        actionButton.setPadding(UiKit.dp(ctx, 18), UiKit.dp(ctx, 12), UiKit.dp(ctx, 18), UiKit.dp(ctx, 12))
+        actionButton.setBackground(UiKit.rippleBg(UiKit.pillBg(theme.primaryContainer), UiKit.withAlpha(theme.onPrimaryContainer, 0.14f), 9999.0f))
+        actionButton.setClipToOutline(true)
+        actionButton.setClickable(true)
+        actionButton.setFocusable(true)
+        actionButton.setOnClickListener(|_v| => self.bridge.onRunAutoSelection())
+        actionButton.setLayoutParams(LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        self.selectionActionButton = actionButton
+        val actionSpinner = ProgressBar(ctx)
+        actionSpinner.setIndeterminate(true)
+        actionSpinner.setIndeterminateTintList(ColorStateList.valueOf(theme.onPrimaryContainer))
+        actionSpinner.setLayoutParams(LinearLayout.LayoutParams(UiKit.dp(ctx, 18), UiKit.dp(ctx, 18)))
+        actionButton.addView(actionSpinner)
+        self.selectionActionSpinner = actionSpinner
+        self.selectionActionIcon = UiKit.makeSmartIcon(ctx, self.bridge, M3VectorDrawable.ICON_RESTART, UiKit.dp(ctx, 18), theme.onPrimaryContainer)
+        actionButton.addView(self.selectionActionIcon)
+        actionButton.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 8), 0))
+        self.selectionActionText = UiKit.makeText(ctx, "", 14.0f, theme.onPrimaryContainer, true, false)
+        actionButton.addView(self.selectionActionText)
+        card.addView(actionButton)
         parent.addView(card)
 
     fn buildSettingsSection(parent: LinearLayout) -> void:
         val ctx = self.ctx
         val theme = self.theme
-        val hdr = UiKit.makeText(ctx, "Дополнительно", 16.0f, theme.onSurfaceVariant, true, false)
-        hdr.setPadding(UiKit.dp(ctx, 4), 0, UiKit.dp(ctx, 4), UiKit.dp(ctx, 12))
-        parent.addView(hdr)
+        val sectionTitle = UiKit.makeText(ctx, "Дополнительно", 16.0f, theme.onSurfaceVariant, true, false)
+        sectionTitle.setPadding(UiKit.dp(ctx, 4), 0, UiKit.dp(ctx, 4), UiKit.dp(ctx, 12))
+        parent.addView(sectionTitle)
 
-        val batCard = LinearLayout(ctx)
-        batCard.setOrientation(LinearLayout.VERTICAL)
-        val p16 = UiKit.dp(ctx, 16)
-        batCard.setPadding(p16, p16, p16, p16)
-        batCard.setBackground(UiKit.roundedBg(theme.surfaceContainerLow, UiKit.dpF(ctx, 24.0f), UiKit.withAlpha(theme.outlineVariant, 0.55f), UiKit.dp(ctx, 1)))
-        batCard.setClipToOutline(true)
+        val batteryCard = LinearLayout(ctx)
+        batteryCard.setOrientation(LinearLayout.VERTICAL)
+        val padding16 = UiKit.dp(ctx, 16)
+        batteryCard.setPadding(padding16, padding16, padding16, padding16)
+        batteryCard.setBackground(UiKit.roundedBg(theme.surfaceContainerLow, UiKit.dpFloat(ctx, 24.0f), UiKit.withAlpha(theme.outlineVariant, 0.55f), UiKit.dp(ctx, 1)))
+        batteryCard.setClipToOutline(true)
 
-        val batRow = LinearLayout(ctx)
-        batRow.setOrientation(LinearLayout.HORIZONTAL)
-        batRow.setGravity(Gravity.CENTER_VERTICAL)
+        val batteryRow = LinearLayout(ctx)
+        batteryRow.setOrientation(LinearLayout.HORIZONTAL)
+        batteryRow.setGravity(Gravity.CENTER_VERTICAL)
 
-        val batBadge = FrameLayout(ctx)
-        val s40 = UiKit.dp(ctx, 40)
-        batBadge.setLayoutParams(LinearLayout.LayoutParams(s40, s40))
-        batBadge.setBackground(UiKit.pillBg(theme.secondaryContainer))
-        batBadge.setClipToOutline(true)
-        val batIcon = UiKit.makeSmartIcon(ctx, self.bridge, M3VectorDrawable.ICON_BATTERY, UiKit.dp(ctx, 20), theme.onSecondaryContainer)
-        val batIconLp = FrameLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20))
-        batIconLp.gravity = Gravity.CENTER
-        batBadge.addView(batIcon, batIconLp)
-        batRow.addView(batBadge)
+        val batteryBadge = FrameLayout(ctx)
+        val badgeSize = UiKit.dp(ctx, 40)
+        batteryBadge.setLayoutParams(LinearLayout.LayoutParams(badgeSize, badgeSize))
+        batteryBadge.setBackground(UiKit.pillBg(theme.secondaryContainer))
+        batteryBadge.setClipToOutline(true)
+        val batteryIcon = UiKit.makeSmartIcon(ctx, self.bridge, M3VectorDrawable.ICON_BATTERY, UiKit.dp(ctx, 20), theme.onSecondaryContainer)
+        val batteryIconLayoutParams = FrameLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20))
+        batteryIconLayoutParams.gravity = Gravity.CENTER
+        batteryBadge.addView(batteryIcon, batteryIconLayoutParams)
+        batteryRow.addView(batteryBadge)
 
-        batRow.addView(UiKit.makeSpacer(ctx, p16, 0))
+        batteryRow.addView(UiKit.makeSpacer(ctx, padding16, 0))
 
-        val batCol = LinearLayout(ctx)
-        batCol.setOrientation(LinearLayout.VERTICAL)
-        batCol.addView(UiKit.makeText(ctx, "Работа при выключенном экране", 14.0f, theme.onSurface, true, false))
-        batCol.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 2)))
-        self.batterySubTv = UiKit.makeText(ctx, "", 12.0f, theme.onSurfaceVariant, false, false)
-        batCol.addView(self.batterySubTv)
-        batRow.addView(batCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f))
+        val batteryColumn = LinearLayout(ctx)
+        batteryColumn.setOrientation(LinearLayout.VERTICAL)
+        batteryColumn.addView(UiKit.makeText(ctx, "Работа при выключенном экране", 14.0f, theme.onSurface, true, false))
+        batteryColumn.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 2)))
+        self.batterySubtitleView = UiKit.makeText(ctx, "", 12.0f, theme.onSurfaceVariant, false, false)
+        batteryColumn.addView(self.batterySubtitleView)
+        batteryRow.addView(batteryColumn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f))
 
         val doneBadge = LinearLayout(ctx)
         doneBadge.setOrientation(LinearLayout.HORIZONTAL)
@@ -523,46 +503,46 @@ class HomeScreen:
         doneBadge.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 4), 0))
         doneBadge.addView(UiKit.makeText(ctx, "Готово", 11.0f, theme.onTertiaryContainer, true, false))
         self.batteryDoneBadge = doneBadge
-        batRow.addView(doneBadge)
+        batteryRow.addView(doneBadge)
 
-        batCard.addView(batRow)
+        batteryCard.addView(batteryRow)
 
-        self.batteryActionBtn = UiKit.makeText(ctx, "Снять ограничение", 12.0f, theme.onPrimaryContainer, true, false)
-        self.batteryActionBtn.setPadding(UiKit.dp(ctx, 14), UiKit.dp(ctx, 9), UiKit.dp(ctx, 14), UiKit.dp(ctx, 9))
-        self.batteryActionBtn.setBackground(UiKit.rippleBg(UiKit.pillBg(theme.primaryContainer), UiKit.withAlpha(theme.onPrimaryContainer, 0.14f), 9999.0f))
-        self.batteryActionBtn.setClipToOutline(true)
-        self.batteryActionBtn.setClickable(true)
-        self.batteryActionBtn.setOnClickListener(|_v| => self.bridge.onRequestBatteryOptimization())
-        val batBtnLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        batBtnLp.topMargin = UiKit.dp(ctx, 12)
-        batCard.addView(self.batteryActionBtn, batBtnLp)
+        self.batteryActionButton = UiKit.makeText(ctx, "Снять ограничение", 12.0f, theme.onPrimaryContainer, true, false)
+        self.batteryActionButton.setPadding(UiKit.dp(ctx, 14), UiKit.dp(ctx, 9), UiKit.dp(ctx, 14), UiKit.dp(ctx, 9))
+        self.batteryActionButton.setBackground(UiKit.rippleBg(UiKit.pillBg(theme.primaryContainer), UiKit.withAlpha(theme.onPrimaryContainer, 0.14f), 9999.0f))
+        self.batteryActionButton.setClipToOutline(true)
+        self.batteryActionButton.setClickable(true)
+        self.batteryActionButton.setOnClickListener(|_v| => self.bridge.onRequestBatteryOptimization())
+        val batteryButtonLayoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        batteryButtonLayoutParams.topMargin = UiKit.dp(ctx, 12)
+        batteryCard.addView(self.batteryActionButton, batteryButtonLayoutParams)
 
-        parent.addView(batCard)
+        parent.addView(batteryCard)
         parent.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 12)))
 
         if Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU:
             val tilesRow = LinearLayout(ctx)
             tilesRow.setOrientation(LinearLayout.HORIZONTAL)
-            val t1 = self.buildBentoTile(M3VectorDrawable.ICON_RESTART, M3VectorDrawable.ICON_BOOK, "Автозапуск", "Инструкция после перезагрузки", |_v| => self.showAutostartHelp())
-            val t2 = self.buildBentoTile(M3VectorDrawable.ICON_DASHBOARD, 0, "Плитка в шторке", "Быстрый запуск одним касанием", |_v| => self.bridge.onRequestAddQuickTile())
-            val t1Lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.0f)
-            val t2Lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.0f)
-            t2Lp.leftMargin = UiKit.dp(ctx, 12)
-            tilesRow.addView(t1, t1Lp)
-            tilesRow.addView(t2, t2Lp)
+            val autostartTile = self.buildBentoTile(M3VectorDrawable.ICON_RESTART, M3VectorDrawable.ICON_BOOK, "Автозапуск", "Инструкция после перезагрузки", |_v| => self.showAutostartHelp())
+            val quickTile = self.buildBentoTile(M3VectorDrawable.ICON_DASHBOARD, 0, "Плитка в шторке", "Быстрый запуск одним касанием", |_v| => self.bridge.onRequestAddQuickTile())
+            val autostartLayoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.0f)
+            val quickTileLayoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.0f)
+            quickTileLayoutParams.leftMargin = UiKit.dp(ctx, 12)
+            tilesRow.addView(autostartTile, autostartLayoutParams)
+            tilesRow.addView(quickTile, quickTileLayoutParams)
             parent.addView(tilesRow)
         else:
-            val tSingle = self.buildBentoTile(M3VectorDrawable.ICON_RESTART, M3VectorDrawable.ICON_BOOK, "Автозапуск после перезагрузки", "Покажем, где разрешить Obhod запускаться самому", |_v| => self.showAutostartHelp())
-            parent.addView(tSingle)
+            val autostartTile = self.buildBentoTile(M3VectorDrawable.ICON_RESTART, M3VectorDrawable.ICON_BOOK, "Автозапуск после перезагрузки", "Покажем, где разрешить Obhod запускаться самому", |_v| => self.showAutostartHelp())
+            parent.addView(autostartTile)
 
     fn buildBentoTile(iconKind: i32, trailingKind: i32, title: String, subtitle: String, onClick: OnClickListener) -> LinearLayout:
         val ctx = self.ctx
         val theme = self.theme
         val tile = LinearLayout(ctx)
         tile.setOrientation(LinearLayout.VERTICAL)
-        val p16 = UiKit.dp(ctx, 16)
-        tile.setPadding(p16, p16, p16, p16)
-        tile.setBackground(UiKit.rippleBg(UiKit.roundedBg(theme.surfaceContainerLow, UiKit.dpF(ctx, 24.0f), UiKit.withAlpha(theme.outlineVariant, 0.55f), UiKit.dp(ctx, 1)), UiKit.withAlpha(theme.primary, 0.10f), UiKit.dpF(ctx, 24.0f)))
+        val padding16 = UiKit.dp(ctx, 16)
+        tile.setPadding(padding16, padding16, padding16, padding16)
+        tile.setBackground(UiKit.rippleBg(UiKit.roundedBg(theme.surfaceContainerLow, UiKit.dpFloat(ctx, 24.0f), UiKit.withAlpha(theme.outlineVariant, 0.55f), UiKit.dp(ctx, 1)), UiKit.withAlpha(theme.primary, 0.10f), UiKit.dpFloat(ctx, 24.0f)))
         tile.setClipToOutline(true)
         tile.setClickable(true)
         tile.setFocusable(true)
@@ -573,14 +553,14 @@ class HomeScreen:
         topRow.setGravity(Gravity.CENTER_VERTICAL)
 
         val badge = FrameLayout(ctx)
-        val s40 = UiKit.dp(ctx, 40)
-        badge.setLayoutParams(LinearLayout.LayoutParams(s40, s40))
+        val badgeSize = UiKit.dp(ctx, 40)
+        badge.setLayoutParams(LinearLayout.LayoutParams(badgeSize, badgeSize))
         badge.setBackground(UiKit.pillBg(theme.secondaryContainer))
         badge.setClipToOutline(true)
-        val iv = UiKit.makeSmartIcon(ctx, self.bridge, iconKind, UiKit.dp(ctx, 20), theme.onSecondaryContainer)
-        val ivLp = FrameLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20))
-        ivLp.gravity = Gravity.CENTER
-        badge.addView(iv, ivLp)
+        val icon = UiKit.makeSmartIcon(ctx, self.bridge, iconKind, UiKit.dp(ctx, 20), theme.onSecondaryContainer)
+        val iconLayoutParams = FrameLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20))
+        iconLayoutParams.gravity = Gravity.CENTER
+        badge.addView(icon, iconLayoutParams)
         topRow.addView(badge)
 
         topRow.addView(UiKit.makeSpacer(ctx, 0, 0), LinearLayout.LayoutParams(0, 1, 1.0f))
@@ -609,15 +589,15 @@ class HomeScreen:
             M3VectorDrawable.ICON_BOOK
         )
 
-    fn applyHeroColors(t: f32) -> void:
+    fn applyHeroColors(fraction: f32) -> void:
         val ctx = self.ctx
         val theme = self.theme
-        val bg = UiKit.lerpColor(theme.surfaceContainerHigh, theme.primary, t)
-        val border = UiKit.lerpColor(UiKit.withAlpha(theme.outlineVariant, 0.55f), 0x00000000, t)
-        val borderW = t > 0.9f ? 0 : UiKit.dp(ctx, 1)
-        val outerRing = UiKit.lerpColor(UiKit.withAlpha(theme.surfaceContainerHighest, 0.85f), UiKit.withAlpha(theme.onPrimary, 0.12f), t)
-        val innerEmblem = UiKit.lerpColor(theme.surfaceContainerLowest, UiKit.withAlpha(theme.onPrimary, 0.20f), t)
-        self.heroCard.setBackground(UiKit.roundedBg(bg, UiKit.dpF(ctx, 32.0f), border, borderW))
+        val backgroundColor = UiKit.lerpColor(theme.surfaceContainerHigh, theme.primary, fraction)
+        val border = UiKit.lerpColor(UiKit.withAlpha(theme.outlineVariant, 0.55f), 0x00000000, fraction)
+        val borderWidth = fraction > 0.9f ? 0 : UiKit.dp(ctx, 1)
+        val outerRing = UiKit.lerpColor(UiKit.withAlpha(theme.surfaceContainerHighest, 0.85f), UiKit.withAlpha(theme.onPrimary, 0.12f), fraction)
+        val innerEmblem = UiKit.lerpColor(theme.surfaceContainerLowest, UiKit.withAlpha(theme.onPrimary, 0.20f), fraction)
+        self.heroCard.setBackground(UiKit.roundedBg(backgroundColor, UiKit.dpFloat(ctx, 32.0f), border, borderWidth))
         self.heroOuterRing.setBackground(UiKit.pillBg(outerRing))
         self.heroInnerEmblem.setBackground(UiKit.pillBg(innerEmblem))
 
@@ -638,24 +618,24 @@ class HomeScreen:
         val ctx = self.ctx
         val theme = self.theme
         val active = vpnRunning and !starting
-        val activeInt = active ? 1 : 0
+        val activeState = active ? 1 : 0
         val kernelMode = self.bridge.isRootStrategy(selectedStrategyIndex)
         val autoMode = self.bridge.isByeByeDpiStrategy(selectedStrategyIndex)
         val strategyTitle = self.bridge.strategyTitle(selectedStrategyIndex)
         val controlsEnabled = !vpnRunning and !starting
 
         if self.heroActiveState < 0:
-            self.heroActiveState = activeInt
+            self.heroActiveState = activeState
             self.applyHeroColors(active ? 1.0f : 0.0f)
-        elif self.heroActiveState != activeInt:
-            self.heroActiveState = activeInt
-            val fromT = active ? 0.0f : 1.0f
-            val toT = active ? 1.0f : 0.0f
-            val anim = ValueAnimator.ofFloat([fromT, toT])
-            anim.setDuration(260)
-            anim.setInterpolator(DecelerateInterpolator())
-            anim.addUpdateListener(|va| => self.applyHeroColors(va.getAnimatedValue() as f32))
-            anim.start()
+        elif self.heroActiveState != activeState:
+            self.heroActiveState = activeState
+            val fromFraction = active ? 0.0f : 1.0f
+            val toFraction = active ? 1.0f : 0.0f
+            val animator = ValueAnimator.ofFloat([fromFraction, toFraction])
+            animator.setDuration(260)
+            animator.setInterpolator(DecelerateInterpolator())
+            animator.addUpdateListener(|valueAnimator| => self.applyHeroColors(valueAnimator.getAnimatedValue() as f32))
+            animator.start()
 
         val contentColor = active ? theme.onPrimary : theme.onSurface
         val supportingColor = active ? UiKit.withAlpha(theme.onPrimary, 0.74f) : theme.onSurfaceVariant
@@ -696,18 +676,18 @@ class HomeScreen:
         self.heroRootHint.setVisibility((!vpnRunning and !starting and kernelMode) ? View.VISIBLE : View.GONE)
         self.heroRootHint.setTextColor(supportingColor)
 
-        val btnBg = active ? theme.onPrimary : theme.primary
-        val btnFg = active ? theme.primary : theme.onPrimary
-        self.heroToggleBtn.setBackground(UiKit.rippleBg(UiKit.pillBg(btnBg), UiKit.withAlpha(btnFg, 0.14f), 9999.0f))
-        self.heroToggleBtn.setEnabled(!starting)
-        self.heroToggleBtn.setAlpha(starting ? 0.78f : 1.0f)
-        self.heroToggleText.setTextColor(btnFg)
+        val toggleBackground = active ? theme.onPrimary : theme.primary
+        val toggleForeground = active ? theme.primary : theme.onPrimary
+        self.heroToggleButton.setBackground(UiKit.rippleBg(UiKit.pillBg(toggleBackground), UiKit.withAlpha(toggleForeground, 0.14f), 9999.0f))
+        self.heroToggleButton.setEnabled(!starting)
+        self.heroToggleButton.setAlpha(starting ? 0.78f : 1.0f)
+        self.heroToggleText.setTextColor(toggleForeground)
 
         if active:
             self.heroToggleSpinner.setVisibility(View.GONE)
             self.heroToggleIcon.setVisibility(View.VISIBLE)
             self.heroToggleIcon.setImageResource(self.bridge.iconStop())
-            self.heroToggleIcon.setColorFilter(btnFg)
+            self.heroToggleIcon.setColorFilter(toggleForeground)
             self.heroToggleText.setText("Выключить обход")
         elif starting:
             self.heroToggleSpinner.setVisibility(View.VISIBLE)
@@ -717,82 +697,82 @@ class HomeScreen:
             self.heroToggleSpinner.setVisibility(View.GONE)
             self.heroToggleIcon.setVisibility(View.VISIBLE)
             self.heroToggleIcon.setImageResource(self.bridge.iconPlay())
-            self.heroToggleIcon.setColorFilter(btnFg)
+            self.heroToggleIcon.setColorFilter(toggleForeground)
             self.heroToggleText.setText("Включить обход")
 
         val count = self.bridge.strategyCount()
         for i in 0..count:
-            val isSel = i == selectedStrategyIndex
-            var tabBg = Color.TRANSPARENT
-            if isSel:
-                tabBg = controlsEnabled ? theme.primary : theme.secondary
-            val tabFg = isSel ? (controlsEnabled ? theme.onPrimary : theme.onSecondary) : theme.onSurfaceVariant
+            val isSelected = i == selectedStrategyIndex
+            var tabBackground = Color.TRANSPARENT
+            if isSelected:
+                tabBackground = controlsEnabled ? theme.primary : theme.secondary
+            val tabForeground = isSelected ? (controlsEnabled ? theme.onPrimary : theme.onSecondary) : theme.onSurfaceVariant
             self.strategyTabs[i].setEnabled(controlsEnabled)
-            self.strategyTabs[i].setBackground(UiKit.rippleBg(UiKit.pillBg(tabBg), UiKit.withAlpha(theme.primary, 0.10f), 9999.0f))
-            val d = self.strategyTabIcons[i].getDrawable() as? M3VectorDrawable
-            if d != null:
-                d.setTintColor(tabFg)
+            self.strategyTabs[i].setBackground(UiKit.rippleBg(UiKit.pillBg(tabBackground), UiKit.withAlpha(theme.primary, 0.10f), 9999.0f))
+            val drawable = self.strategyTabIcons[i].getDrawable() as? M3VectorDrawable
+            if drawable != null:
+                drawable.setTintColor(tabForeground)
             else:
-                self.strategyTabIcons[i].setColorFilter(tabFg)
-            self.strategyTabTexts[i].setTextColor(tabFg)
-            self.strategyTabTexts[i].setTypeface(Typeface.DEFAULT, isSel ? Typeface.BOLD : Typeface.NORMAL)
-        self.strategyDescTv.setText(self.bridge.strategyDescription(selectedStrategyIndex))
-        self.strategyDisabledHintTv.setVisibility(controlsEnabled ? View.GONE : View.VISIBLE)
+                self.strategyTabIcons[i].setColorFilter(tabForeground)
+            self.strategyTabTexts[i].setTextColor(tabForeground)
+            self.strategyTabTexts[i].setTypeface(Typeface.DEFAULT, isSelected ? Typeface.BOLD : Typeface.NORMAL)
+        self.strategyDescriptionView.setText(self.bridge.strategyDescription(selectedStrategyIndex))
+        self.strategyDisabledHintView.setVisibility(controlsEnabled ? View.GONE : View.VISIBLE)
 
-        self.selIconBadge.removeAllViews()
-        val s22 = UiKit.dp(ctx, 22)
-        val selIconLp = FrameLayout.LayoutParams(s22, s22)
-        selIconLp.gravity = Gravity.CENTER
-        val selIcon = kernelMode ? UiKit.makeVectorIcon(ctx, M3VectorDrawable.ICON_TERMINAL, s22, theme.onPrimaryContainer) : UiKit.makeSmartIcon(ctx, self.bridge, M3VectorDrawable.ICON_TUNE, s22, theme.onPrimaryContainer)
-        self.selIconBadge.addView(selIcon, selIconLp)
+        self.selectionIconBadge.removeAllViews()
+        val selectionIconSize = UiKit.dp(ctx, 22)
+        val selectionIconLayoutParams = FrameLayout.LayoutParams(selectionIconSize, selectionIconSize)
+        selectionIconLayoutParams.gravity = Gravity.CENTER
+        val selectionIcon = kernelMode ? UiKit.makeVectorIcon(ctx, M3VectorDrawable.ICON_TERMINAL, selectionIconSize, theme.onPrimaryContainer) : UiKit.makeSmartIcon(ctx, self.bridge, M3VectorDrawable.ICON_TUNE, selectionIconSize, theme.onPrimaryContainer)
+        self.selectionIconBadge.addView(selectionIcon, selectionIconLayoutParams)
 
-        self.selTitleTv.setText(kernelMode ? "Настройка nZAPRET" : "Подбор тактики")
-        self.selSubTv.setText(kernelMode ? "Перезапуск правил обхода для текущей сети." : "Проверка ByeByeDPI для текущей сети.")
-        self.selRunningBadge.setVisibility(progressRunning ? View.VISIBLE : View.GONE)
+        self.selectionTitleView.setText(kernelMode ? "Настройка nZAPRET" : "Подбор тактики")
+        self.selectionSubtitleView.setText(kernelMode ? "Перезапуск правил обхода для текущей сети." : "Проверка ByeByeDPI для текущей сети.")
+        self.selectionRunningBadge.setVisibility(progressRunning ? View.VISIBLE : View.GONE)
 
         if progressTotal > 0:
-            self.selProgressBox.setVisibility(View.VISIBLE)
-            var frac = progressFraction
-            if frac < 0.0f:
-                frac = 0.0f
-            if frac > 1.0f:
-                frac = 1.0f
-            self.selWavyProgress.setWavy(progressRunning)
-            self.selWavyProgress.setProgressAnimated(frac)
+            self.selectionProgressBox.setVisibility(View.VISIBLE)
+            var clampedFraction = progressFraction
+            if clampedFraction < 0.0f:
+                clampedFraction = 0.0f
+            if clampedFraction > 1.0f:
+                clampedFraction = 1.0f
+            self.selectionWavyProgress.setWavy(progressRunning)
+            self.selectionWavyProgress.setProgressAnimated(clampedFraction)
             val checked = progressSuccess + progressFailed
-            val okPct = (progressSuccess * 100) / progressTotal
-            val failPct = (progressFailed * 100) / progressTotal
-            var summary = f"{checked}/{progressTotal} · {okPct}% успех"
+            val successPercent = (progressSuccess * 100) / progressTotal
+            val failurePercent = (progressFailed * 100) / progressTotal
+            var summary = f"{checked}/{progressTotal} · {successPercent}% успех"
             if checked > 0:
-                summary = f"{summary} · {failPct}% сбои"
+                summary = f"{summary} · {failurePercent}% сбои"
             if progressCurrent != null and progressCurrent.length() > 0:
                 summary = f"{summary} · {progressCurrent}"
-            var summaryColor = theme.onSurfaceVariant
+            var summaryTextColor = theme.onSurfaceVariant
             if !progressRunning:
                 if progressSuccess > 0 and progressFailed == 0:
-                    summaryColor = theme.tertiary
+                    summaryTextColor = theme.tertiary
                 elif progressFailed > 0 and progressSuccess == 0:
-                    summaryColor = theme.error
-            self.selProgressSummary.setText(summary)
-            self.selProgressSummary.setTextColor(summaryColor)
+                    summaryTextColor = theme.error
+            self.selectionProgressSummary.setText(summary)
+            self.selectionProgressSummary.setTextColor(summaryTextColor)
         else:
-            self.selProgressBox.setVisibility(View.GONE)
+            self.selectionProgressBox.setVisibility(View.GONE)
 
         val showStatus = autoSelectionStatus != null and autoSelectionStatus.trim().length() > 0 and !starting and !progressRunning
-        self.selStatusBox.setVisibility(showStatus ? View.VISIBLE : View.GONE)
+        self.selectionStatusBox.setVisibility(showStatus ? View.VISIBLE : View.GONE)
         if showStatus:
-            self.selStatusTv.setText(autoSelectionStatus)
+            self.selectionStatusView.setText(autoSelectionStatus)
 
-        self.selDivider.setVisibility(autoMode ? View.VISIBLE : View.GONE)
-        self.selSwitchRow.setVisibility(autoMode ? View.VISIBLE : View.GONE)
+        self.selectionDivider.setVisibility(autoMode ? View.VISIBLE : View.GONE)
+        self.selectionSwitchRow.setVisibility(autoMode ? View.VISIBLE : View.GONE)
         if autoMode:
-            self.selSwitch.setCheckedState(byeByeDpiFullAnalysis, true)
-            self.selSwitch.setSwitchEnabled(!starting)
+            self.selectionSwitch.setCheckedState(byeByeDpiFullAnalysis, true)
+            self.selectionSwitch.setSwitchEnabled(!starting)
 
-        self.selActionBtn.setEnabled(!starting)
-        self.selActionBtn.setAlpha(starting ? 0.78f : 1.0f)
-        self.selActionSpinner.setVisibility(starting ? View.VISIBLE : View.GONE)
-        self.selActionIcon.setVisibility(starting ? View.GONE : View.VISIBLE)
+        self.selectionActionButton.setEnabled(!starting)
+        self.selectionActionButton.setAlpha(starting ? 0.78f : 1.0f)
+        self.selectionActionSpinner.setVisibility(starting ? View.VISIBLE : View.GONE)
+        self.selectionActionIcon.setVisibility(starting ? View.GONE : View.VISIBLE)
         var actionLabel = "Подобрать стратегию заново"
         if starting and autoMode:
             actionLabel = "Подбираем стратегию…"
@@ -800,10 +780,10 @@ class HomeScreen:
             actionLabel = "Настройка…"
         elif kernelMode:
             actionLabel = "Настроить nZAPRET"
-        self.selActionText.setText(actionLabel)
+        self.selectionActionText.setText(actionLabel)
 
-        self.batterySubTv.setText(batteryOptimizationIgnored ? "Ограничение батареи снято" : "Система может остановить обход в фоне. Снимите ограничение батареи, чтобы он работал постоянно.")
+        self.batterySubtitleView.setText(batteryOptimizationIgnored ? "Ограничение батареи снято" : "Система может остановить обход в фоне. Снимите ограничение батареи, чтобы он работал постоянно.")
         self.batteryDoneBadge.setVisibility(batteryOptimizationIgnored ? View.VISIBLE : View.GONE)
-        self.batteryActionBtn.setVisibility(batteryOptimizationIgnored ? View.GONE : View.VISIBLE)
+        self.batteryActionButton.setVisibility(batteryOptimizationIgnored ? View.GONE : View.VISIBLE)
 
     fn getView() -> View = self.root

@@ -1,9 +1,12 @@
+/* Я хз насколько это хорошо сделано, но это все равно будет рекодиться :3 */
+
 package com.heaventreat.obhod.root
 
 import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
+// root shell executor
 internal object RootShell {
     data class Result(val code: Int, val output: String) {
         val ok: Boolean get() = code == 0
@@ -110,6 +113,8 @@ internal object RootShell {
 
     private fun killTree(token: String) {
         val selfPid = android.os.Process.myPid()
+
+        // holy magician spell
         val script = """
             t=${quote(token)}
             self=$selfPid

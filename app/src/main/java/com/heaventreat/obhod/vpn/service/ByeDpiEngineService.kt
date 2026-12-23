@@ -12,6 +12,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicInteger
 
+// foreground service
 class ByeDpiEngineService : Service() {
     companion object {
         const val ACTION_START = "com.heaventreat.obhod.byedpi.START"
@@ -33,8 +34,11 @@ class ByeDpiEngineService : Service() {
         Thread(runnable, "ByeDPI-control").apply { isDaemon = true }
     }
 
-    @Volatile private var destroyed = false
-    @Volatile private var latestStartId = 0
+    @Volatile
+    private var destroyed = false
+
+    @Volatile
+    private var latestStartId = 0
     private val pendingStartRequests = AtomicInteger(0)
     private var worker: Thread? = null
     private var pendingStart: PendingStart? = null
@@ -54,14 +58,19 @@ class ByeDpiEngineService : Service() {
                     stopSelfResult(startId)
                 }
             }
+
             ACTION_STOP -> {
                 if (!postControl { stopEngine(startId) }) stopSelfResult(startId)
             }
+
             else -> stopSelfResult(startId)
         }
         return START_NOT_STICKY
     }
 
+    // all engine operation in one flow
+    //
+    // yeah that's kinda weird idea but that's working though
     private fun postControl(task: () -> Unit): Boolean = try {
         control.execute(task)
         true

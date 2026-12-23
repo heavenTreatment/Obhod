@@ -23,13 +23,14 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import org.json.JSONObject
 
+// low level site checking (or tf even is that after 2.0)
 internal object AutoStrategyProbe {
     private const val MAX_REDIRECTS = 3
     private const val MAX_HTTP_LINE_BYTES = 8192
     private const val MAX_HTTP_HEADER_BYTES = 65536
     private const val USER_AGENT =
         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
-            "(KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
+                "(KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
 
     data class Candidate(val id: String, val cost: Int, val arguments: List<String>)
 
@@ -63,6 +64,7 @@ internal object AutoStrategyProbe {
         val eofReached: Boolean
     )
 
+    // reads strategies and sites
     fun loadConfig(context: Context): Config {
         val settings = context.assets.open("strategies/autotest.json")
             .bufferedReader().use { it.readText() }
@@ -167,8 +169,10 @@ internal object AutoStrategyProbe {
             statusCode in 200..299 -> when {
                 contentLength != null && contentLength > 0L ->
                     actualBytes >= minOf(contentLength, requiredBytes, maxBytes)
+
                 else -> actualBytes >= requiredBytes || (eofReached && actualBytes > 0L)
             }
+
             else -> false
         }
     }
@@ -184,6 +188,7 @@ internal object AutoStrategyProbe {
                     current.append(char)
                     escaped = false
                 }
+
                 char == '\\' && quote != '\'' -> escaped = true
                 quote != null && char == quote -> quote = null
                 quote == null && (char == '\'' || char == '"') -> quote = char
@@ -193,6 +198,7 @@ internal object AutoStrategyProbe {
                         current.setLength(0)
                     }
                 }
+
                 else -> current.append(char)
             }
         }
@@ -287,11 +293,11 @@ internal object AutoStrategyProbe {
                 val remainingSites = futures.size - completed
                 val baselinePending = baselineTotalActive - baselineChecked
                 val goodReached = passed >= requiredSites &&
-                    degraded == 0 &&
-                    baselinePending == 0 &&
-                    (baselineBlockedActive == 0 || rescued > 0)
+                        degraded == 0 &&
+                        baselinePending == 0 &&
+                        (baselineBlockedActive == 0 || rescued > 0)
                 val cannotBeatBest = bestPassedSoFar >= requiredSites &&
-                    passed + remainingSites < requiredSites
+                        passed + remainingSites < requiredSites
                 val deadCandidate = passed == 0 && remainingSites < minOf(2, requiredSites)
                 if (goodReached || cannotBeatBest || deadCandidate) {
                     break
@@ -367,7 +373,7 @@ internal object AutoStrategyProbe {
             val addresses = resolveAddresses(host, network, dnsCache)
             val address = addresses.firstOrNull() ?: return false
             val deadlineNanos = System.nanoTime() +
-                TimeUnit.MILLISECONDS.toNanos(config.timeoutMs.toLong().coerceAtLeast(500L))
+                    TimeUnit.MILLISECONDS.toNanos(config.timeoutMs.toLong().coerceAtLeast(500L))
 
             val outcome = executeHttpsRequest(
                 proxyPort = port,
@@ -404,6 +410,8 @@ internal object AutoStrategyProbe {
         val eofReached: Boolean
     )
 
+    // opens TCP, makes tls something and reading http answer
+    // that's how it's supposed to work in my mind but yeah, i guess
     private fun executeHttpsRequest(
         proxyPort: Int?,
         host: String,
@@ -453,11 +461,11 @@ internal object AutoStrategyProbe {
             tlsSocket.startHandshake()
 
             val request = "GET $path HTTP/1.1\r\n" +
-                "Host: $host\r\n" +
-                "User-Agent: $USER_AGENT\r\n" +
-                "Accept: */*\r\n" +
-                "Accept-Encoding: identity\r\n" +
-                "Connection: close\r\n\r\n"
+                    "Host: $host\r\n" +
+                    "User-Agent: $USER_AGENT\r\n" +
+                    "Accept: */*\r\n" +
+                    "Accept-Encoding: identity\r\n" +
+                    "Connection: close\r\n\r\n"
             tlsSocket.outputStream.write(request.toByteArray(StandardCharsets.US_ASCII))
             tlsSocket.outputStream.flush()
 

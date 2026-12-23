@@ -100,6 +100,7 @@ internal data class TransferTestSummary(
     }
 }
 
+// self test
 internal object ConnectivitySelfTest {
     private const val SOCKS_PORT = 10800
     private const val MAX_HTTP_LINE_BYTES = 8192
@@ -195,9 +196,10 @@ internal object ConnectivitySelfTest {
             else -> throw IllegalArgumentException("Unsupported IP address family")
         }
         return byteArrayOf(5, 1, 0, addressType.toByte()) +
-            address.address +
-            byteArrayOf((port ushr 8).toByte(), port.toByte())
+                address.address +
+                byteArrayOf((port ushr 8).toByte(), port.toByte())
     }
+
 
     private fun measure(
         target: Target,
@@ -341,6 +343,8 @@ internal object ConnectivitySelfTest {
         }
     }
 
+    // completes socks5 connect, tls handshake, https request and counts bites
+    // Выполняет SOCKS5 CONNECT, TLS-рукопожатие, HTTP-запрос и подсчёт байт тела.
     private fun transfer(
         target: Target,
         address: InetAddress,
@@ -448,6 +452,7 @@ internal object ConnectivitySelfTest {
                         }
                         contentLength = parsedLength
                     }
+
                     "transfer-encoding" ->
                         chunked = line.substring(separator + 1)
                             .contains("chunked", ignoreCase = true)
@@ -461,6 +466,7 @@ internal object ConnectivitySelfTest {
                 chunked -> readChunkedBody(
                     reader, tlsSocket, config, startedAtNanos, bytesReceived, transferMs
                 )
+
                 else -> readBody(
                     reader,
                     tlsSocket,
@@ -496,12 +502,12 @@ internal object ConnectivitySelfTest {
     ) {
         val bytes = config.payloadKiB * 1024
         val request = "GET ${target.path(bytes)} HTTP/1.1\r\n" +
-            "Host: ${target.host}\r\n" +
-            "Accept: */*\r\n" +
-            "Accept-Encoding: identity\r\n" +
-            "Range: bytes=0-${bytes - 1}\r\n" +
-            "Cache-Control: no-cache\r\n" +
-            "Connection: close\r\n\r\n"
+                "Host: ${target.host}\r\n" +
+                "Accept: */*\r\n" +
+                "Accept-Encoding: identity\r\n" +
+                "Range: bytes=0-${bytes - 1}\r\n" +
+                "Cache-Control: no-cache\r\n" +
+                "Connection: close\r\n\r\n"
         socket.outputStream.write(request.toByteArray(StandardCharsets.US_ASCII))
         socket.outputStream.flush()
     }
@@ -539,9 +545,11 @@ internal object ConnectivitySelfTest {
             }
             return "complete"
         } finally {
-            transferMs.set(TimeUnit.NANOSECONDS.toMillis(
-                System.nanoTime() - transferStartedAt
-            ))
+            transferMs.set(
+                TimeUnit.NANOSECONDS.toMillis(
+                    System.nanoTime() - transferStartedAt
+                )
+            )
         }
     }
 
@@ -563,7 +571,6 @@ internal object ConnectivitySelfTest {
                 val chunkSize = sizeLine.substringBefore(';').trim().toLongOrNull(16)
                     ?: throw SelfTestFailure("invalid_chunk_size")
                 if (chunkSize == 0L) {
-                    // Пропустить trailer-заголовки до пустой строки.
                     while (readHttpLine(input, socket, config, startedAtNanos)?.isNotEmpty() == true) {
                     }
                     return if (bytesReceived.get() > 0) "response_complete" else "empty_body"
@@ -591,9 +598,11 @@ internal object ConnectivitySelfTest {
             }
             return "complete"
         } finally {
-            transferMs.set(TimeUnit.NANOSECONDS.toMillis(
-                System.nanoTime() - transferStartedAt
-            ))
+            transferMs.set(
+                TimeUnit.NANOSECONDS.toMillis(
+                    System.nanoTime() - transferStartedAt
+                )
+            )
         }
     }
 

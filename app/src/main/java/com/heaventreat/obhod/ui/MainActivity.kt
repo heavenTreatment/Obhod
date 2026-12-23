@@ -54,6 +54,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+// loads grapelang part from 2.3
+// used to be loader for kotlin code
+// R.I.P kotlin ui lol
 class MainActivity : ComponentActivity() {
     private var uiHost: ObhodUiHostApi? = null
     private var starting = false
@@ -176,15 +179,15 @@ class MainActivity : ComponentActivity() {
         override fun iconStop(): Int = R.drawable.ic_stop
         override fun iconCopy(): Int = R.drawable.ic_copy
         override fun iconDelete(): Int = R.drawable.ic_delete
-        override fun iconTune(): Int = R.drawable.ic_m3_tune
-        override fun iconBattery(): Int = R.drawable.ic_m3_battery
-        override fun iconRestart(): Int = R.drawable.ic_m3_restart
-        override fun iconBook(): Int = R.drawable.ic_m3_book
-        override fun iconDashboard(): Int = R.drawable.ic_m3_dashboard
-        override fun iconCheck(): Int = R.drawable.ic_m3_check
-        override fun iconSave(): Int = R.drawable.ic_m3_save
-        override fun iconKey(): Int = R.drawable.ic_m3_key
-        override fun iconAdmin(): Int = R.drawable.ic_m3_admin
+        override fun iconTune(): Int = R.drawable.ic_m3_tune // why does it fucking red?
+        override fun iconBattery(): Int = R.drawable.ic_m3_battery // why does it fucking red? x2
+        override fun iconRestart(): Int = R.drawable.ic_m3_restart // why does it fucking red? x3
+        override fun iconBook(): Int = R.drawable.ic_m3_book // why does it fucking red? x4
+        override fun iconDashboard(): Int = R.drawable.ic_m3_dashboard // why does it fucking red? x5
+        override fun iconCheck(): Int = R.drawable.ic_m3_check // why does it fucking red? x6
+        override fun iconSave(): Int = R.drawable.ic_m3_save // why does it fucking red? x7
+        override fun iconKey(): Int = R.drawable.ic_m3_key // why does it fucking red? x8
+        override fun iconAdmin(): Int = R.drawable.ic_m3_admin // oh i see why
 
         override fun strategyCount(): Int = StrategyProfiles.options.size
         override fun strategyId(index: Int): String = StrategyProfiles.options[index].id
@@ -192,6 +195,7 @@ class MainActivity : ComponentActivity() {
         override fun strategyDescription(index: Int): String = StrategyProfiles.options[index].description
         override fun isRootStrategy(index: Int): Boolean =
             StrategyProfiles.options.getOrNull(index)?.id == StrategyProfiles.ROOT_ID
+
         override fun isByeByeDpiStrategy(index: Int): Boolean =
             StrategyProfiles.options.getOrNull(index)?.id == StrategyProfiles.BYEBYEDPI_ID
 
@@ -200,28 +204,35 @@ class MainActivity : ComponentActivity() {
             val list = AppLog.entries.value
             return list[list.size - 1 - index].id
         }
+
         override fun logTime(index: Int): String {
             val list = AppLog.entries.value
             return list[list.size - 1 - index].time
         }
+
         override fun logLevel(index: Int): String {
             val list = AppLog.entries.value
             return list[list.size - 1 - index].level.toString()
         }
+
         override fun logTag(index: Int): String {
             val list = AppLog.entries.value
             return list[list.size - 1 - index].tag
         }
+
         override fun logMessage(index: Int): String {
             val list = AppLog.entries.value
             return list[list.size - 1 - index].message
         }
+
         override fun logAsLine(index: Int): String {
             val list = AppLog.entries.value
             return list[list.size - 1 - index].asLine()
         }
+
         override fun allLogsText(): String =
             AppLog.entries.value.joinToString("\n") { it.asLine() }
+
         override fun clearLogs() {
             AppLog.clear()
         }
@@ -234,60 +245,76 @@ class MainActivity : ComponentActivity() {
         override fun onToggle() {
             toggleObhod()
         }
+
         override fun onStrategySelected(index: Int) {
             selectStrategy(index)
         }
+
         override fun onEnableConfirmationDismissed() {
             showEnableConfirmation = false
             pushUiState()
         }
+
         override fun onEnableConfirmationAccepted() {
             showEnableConfirmation = false
             pushUiState()
             requestVpnAndStart()
         }
+
         override fun onRootInstallDismissed() {
             showRootInstallConfirmation = false
             pushUiState()
         }
+
         override fun onRootInstallAccepted() {
             showRootInstallConfirmation = false
             pushUiState()
             installTrustedRootModule()
         }
+
         override fun onTacticHelpAccepted() {
             acceptTacticHelp()
             showTacticHelp = false
             pushUiState()
         }
+
         override fun onRequestBatteryOptimization() {
             requestBatteryOptimizationExemption()
         }
+
         override fun onExportDiagnosticReport(operatorRegion: String) {
             requestDiagnosticReport(operatorRegion)
         }
+
         override fun onByeByeDpiFullAnalysisChanged(enabled: Boolean) {
             updateByeByeDpiFullAnalysis(enabled)
         }
+
         override fun onRunAutoSelection() {
             runAutoSelection()
         }
+
         override fun onRemindUpdateLater() {
             remindUpdateLater()
         }
+
         override fun onDownloadUpdate() {
             availableUpdate?.let { downloadUpdate(it) }
         }
+
         override fun onOpenUpdateGitHub() {
             availableUpdate?.let { openUpdateGitHub(it) }
         }
+
         override fun onDismissUpdateDownload() {
             dismissUpdateDownload()
         }
+
         override fun onCopyText(text: String) {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("Obhod", text))
         }
+
         override fun onOpenUrl(url: String) {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -295,6 +322,7 @@ class MainActivity : ComponentActivity() {
                 Toast.makeText(this@MainActivity, "Не удалось открыть ссылку", Toast.LENGTH_SHORT).show()
             }
         }
+
         override fun onRequestAddQuickTile() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 runCatching {
@@ -391,6 +419,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) AppLog.i("UI", "Obhod запущен")
     }
 
+    // load already loaded dex to disk (god help me, im not designer)
     private fun loadGrapeLangUiHost(): ObhodUiHostApi {
         val dexBytes = assets.open("obhod_ui.dex").use { it.readBytes() }
         val dexLoader = InMemoryDexClassLoader(ByteBuffer.wrap(dexBytes), classLoader)
@@ -398,6 +427,7 @@ class MainActivity : ComponentActivity() {
         return hostClass.getDeclaredConstructor().newInstance() as ObhodUiHostApi
     }
 
+    // pushing ui state to grape
     private fun pushUiState() {
         val progress = autoSelectionProgress
         val download = updateDownloadProgress
@@ -408,6 +438,8 @@ class MainActivity : ComponentActivity() {
             null -> 0
         }
         uiHost?.updateState(
+
+            // holy fucking tower of babel
             vpnRunning = vpnRunning,
             starting = starting,
             selectedStrategyIndex = selectedStrategyIndex,
@@ -487,7 +519,7 @@ class MainActivity : ComponentActivity() {
     private fun refreshBatteryOptimizationState() {
         val powerManager = getSystemService(PowerManager::class.java)
         batteryOptimizationIgnored = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
-            powerManager.isIgnoringBatteryOptimizations(packageName)
+                powerManager.isIgnoringBatteryOptimizations(packageName)
         pushUiState()
     }
 
@@ -678,6 +710,7 @@ class MainActivity : ComponentActivity() {
         pushUiState()
     }
 
+
     private fun runAutoSelection() {
         if (starting) return
         val profileId = selectedProfileId()
@@ -825,3 +858,9 @@ class MainActivity : ComponentActivity() {
         private const val KEY_TACTIC_HELP_ACCEPTED = "tactic_help_accepted"
     }
 }
+
+
+/* Когда эта хуйня служила для реального котлин кода еще до 2.3 (до реворка интерфейса), она
+содержала в себе 5к строк кода, потому что я весь интерфейс наебнул в один файл.
+
+На момент 2.3 все с этим нормально (на удивление), но как фан факт на воспоминание */

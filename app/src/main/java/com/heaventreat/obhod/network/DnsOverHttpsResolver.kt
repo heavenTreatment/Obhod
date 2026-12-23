@@ -24,11 +24,14 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SNIHostName
 
+// dns over https resolver
+// FIXME: caching
 internal object DnsOverHttpsResolver {
     private data class Provider(val host: String, val ips: List<String>)
     private data class Endpoint(val provider: Provider, val ip: String) {
         val key: String get() = "${provider.host}@$ip"
     }
+
     private data class CachedAnswer(val bytes: ByteArray, val expiresAtNanos: Long)
     private data class ConnectionKey(val networkHandle: Long, val host: String, val sendSni: Boolean)
     private data class DnsHttpsConnection(
@@ -39,17 +42,20 @@ internal object DnsOverHttpsResolver {
         val sendSni: Boolean,
         var lastUsedAtNanos: Long
     )
+
     private data class DohAnswer(val bytes: ByteArray, val sendSni: Boolean)
     private data class DohResult(
         val bytes: ByteArray,
         val sendSni: Boolean,
         val endpointKey: String
     )
+
     private data class HttpDnsResponse(
         val body: ByteArray?,
         val reusable: Boolean,
         val retryOnNewConnection: Boolean = false
     )
+
     private data class ProviderState(
         var failures: Int = 0,
         var openUntilNanos: Long = 0,
@@ -82,6 +88,7 @@ internal object DnsOverHttpsResolver {
         Thread(runnable, "doh-hedge").apply { isDaemon = true }
     }
 
+    // return dns to default
     fun resolve(
         query: ByteArray,
         network: Network?,
@@ -131,6 +138,7 @@ internal object DnsOverHttpsResolver {
         return null
     }
 
+    // provider request
     private fun queryHedged(
         endpoints: List<Endpoint>,
         query: ByteArray,
@@ -184,7 +192,7 @@ internal object DnsOverHttpsResolver {
         try {
             launchNext()
             var hedgeAt = System.nanoTime() +
-                TimeUnit.MILLISECONDS.toNanos(HEDGE_DELAY_MS)
+                    TimeUnit.MILLISECONDS.toNanos(HEDGE_DELAY_MS)
             while (inFlight > 0) {
                 val now = System.nanoTime()
                 if (now >= deadlineNanos) break
@@ -202,7 +210,7 @@ internal object DnsOverHttpsResolver {
                 if (finished == null) {
                     if (launchNext()) {
                         hedgeAt = System.nanoTime() +
-                            TimeUnit.MILLISECONDS.toNanos(HEDGE_DELAY_MS)
+                                TimeUnit.MILLISECONDS.toNanos(HEDGE_DELAY_MS)
                     } else {
                         hedgeAt = deadlineNanos
                     }
@@ -301,9 +309,7 @@ internal object DnsOverHttpsResolver {
     }
 
     fun createAQuery(host: String): ByteArray? = createQuery(host, 1)
-
     fun createAaaaQuery(host: String): ByteArray? = createQuery(host, 28)
-
     private fun createQuery(host: String, recordType: Int): ByteArray? {
         val asciiHost = try {
             IDN.toASCII(host.trimEnd('.'))
@@ -380,7 +386,7 @@ internal object DnsOverHttpsResolver {
         preferredSni: Boolean?
     ): DohAnswer? {
         val deadline = System.nanoTime() +
-            TimeUnit.MILLISECONDS.toNanos(remainingMs.toLong())
+                TimeUnit.MILLISECONDS.toNanos(remainingMs.toLong())
         for (sendSni in sniModeOrder(preferredSni)) {
             val timeoutMs = remainingTimeoutMs(deadline)
             if (timeoutMs <= 0) return null
@@ -417,8 +423,8 @@ internal object DnsOverHttpsResolver {
         val now = System.nanoTime()
         val staleKeys = connections.filter { (connectionKey, connection) ->
             connectionKey.networkHandle != networkHandle ||
-                connection.socket.isClosed ||
-                now - connection.lastUsedAtNanos >
+                    connection.socket.isClosed ||
+                    now - connection.lastUsedAtNanos >
                     TimeUnit.MILLISECONDS.toNanos(CONNECTION_IDLE_TIMEOUT_MS)
         }.keys
         staleKeys.forEach { staleKey -> closeConnection(connections.remove(staleKey)) }
@@ -525,11 +531,11 @@ internal object DnsOverHttpsResolver {
         updateReadTimeout(connection.socket, deadlineNanos)
         connection.output.write(
             ("POST /dns-query HTTP/1.1\r\n" +
-                "Host: ${connection.host}\r\n" +
-                "Accept: application/dns-message\r\n" +
-                "Content-Type: application/dns-message\r\n" +
-                "Content-Length: ${query.size}\r\n" +
-                "Connection: keep-alive\r\n\r\n").toByteArray(StandardCharsets.US_ASCII)
+                    "Host: ${connection.host}\r\n" +
+                    "Accept: application/dns-message\r\n" +
+                    "Content-Type: application/dns-message\r\n" +
+                    "Content-Length: ${query.size}\r\n" +
+                    "Connection: keep-alive\r\n\r\n").toByteArray(StandardCharsets.US_ASCII)
         )
         connection.output.write(query)
         connection.output.flush()
@@ -560,8 +566,10 @@ internal object DnsOverHttpsResolver {
                 "content-length" -> contentLength =
                     line.substring(separator + 1).trim().toIntOrNull()
                         ?: return HttpDnsResponse(null, reusable = false)
+
                 "transfer-encoding" -> chunked =
                     line.substring(separator + 1).contains("chunked", ignoreCase = true)
+
                 "connection" -> connectionClose =
                     line.substring(separator + 1).contains("close", ignoreCase = true)
             }
@@ -574,6 +582,7 @@ internal object DnsOverHttpsResolver {
                 socket = connection.socket,
                 deadlineNanos = deadlineNanos
             )
+
             chunked -> readChunked(connection.input, connection.socket, deadlineNanos)
             else -> readToEnd(connection.input, connection.socket, deadlineNanos)
         }
@@ -648,7 +657,8 @@ internal object DnsOverHttpsResolver {
             val size = sizeLine.substringBefore(';').trim().toIntOrNull(16)
                 ?: return null
             if (size == 0) {
-                while (readLine(input, socket, deadlineNanos)?.isNotEmpty() == true) {}
+                while (readLine(input, socket, deadlineNanos)?.isNotEmpty() == true) {
+                }
                 break
             }
             if (size < 0 || output.size() + size > MAX_DNS_MESSAGE_SIZE) return null
@@ -680,8 +690,8 @@ internal object DnsOverHttpsResolver {
 
     private fun isDnsQuery(message: ByteArray): Boolean =
         message.size in 12..MAX_DNS_MESSAGE_SIZE &&
-            (message[2].toInt() and 0x80) == 0 &&
-            readU16(message, 4) in 1..16
+                (message[2].toInt() and 0x80) == 0 &&
+                readU16(message, 4) in 1..16
 
     private fun questionSection(message: ByteArray): ByteArray? {
         if (message.size < 17) return null
@@ -737,7 +747,7 @@ internal object DnsOverHttpsResolver {
         val questionCount = readU16(message, 4)
         val counts = (6..10 step 2).map { readU16(message, it) }
         val negativeResponse = responseCode == 3 ||
-            (responseCode == 0 && counts[0] == 0)
+                (responseCode == 0 && counts[0] == 0)
         if (responseCode != 0 && responseCode != 3) return null
         var offset = 12
         repeat(questionCount) {
@@ -792,10 +802,11 @@ internal object DnsOverHttpsResolver {
                 (length and 0xc0) == 0xc0 -> {
                     if (offset + 1 >= message.size) return null
                     val target = ((length and 0x3f) shl 8) or
-                        (message[offset + 1].toInt() and 0xff)
+                            (message[offset + 1].toInt() and 0xff)
                     if (target < 12 || target >= offset || target >= message.size) return null
                     return offset + 2
                 }
+
                 (length and 0xc0) != 0 || offset + 1 + length > message.size -> return null
                 else -> offset += length + 1
             }
@@ -808,7 +819,7 @@ internal object DnsOverHttpsResolver {
 
     private fun readU32(bytes: ByteArray, offset: Int): Long =
         ((bytes[offset].toLong() and 0xffL) shl 24) or
-            ((bytes[offset + 1].toLong() and 0xffL) shl 16) or
-            ((bytes[offset + 2].toLong() and 0xffL) shl 8) or
-            (bytes[offset + 3].toLong() and 0xffL)
+                ((bytes[offset + 1].toLong() and 0xffL) shl 16) or
+                ((bytes[offset + 2].toLong() and 0xffL) shl 8) or
+                (bytes[offset + 3].toLong() and 0xffL)
 }

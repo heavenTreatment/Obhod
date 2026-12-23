@@ -3,6 +3,8 @@ package com.heaventreat.obhod.ui
 import android.app.Activity
 import android.view.View
 
+// im tired to write something.
+// i just pray that i'll finish this shit under one day
 interface ObhodUiHostApi {
     fun createRootView(activity: Activity, bridge: ObhodUiBridge): View
 

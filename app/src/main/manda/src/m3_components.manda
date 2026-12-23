@@ -62,33 +62,33 @@ class M3VectorDrawable extends Drawable:
 
     @override
     fn draw(canvas: Canvas) -> void:
-        val b = self.getBounds()
-        val w = b.width() as f32
-        val h = b.height() as f32
-        if w <= 0.0f or h <= 0.0f:
+        val bounds = self.getBounds()
+        val width = bounds.width() as f32
+        val height = bounds.height() as f32
+        if width <= 0.0f or height <= 0.0f:
             return
-        val sx = w / 24.0f
-        val sy = h / 24.0f
-        val s = sx < sy ? sx : sy
-        self.strokePaint.setStrokeWidth(2.0f * s)
+        val scaleX = width / 24.0f
+        val scaleY = height / 24.0f
+        val scale = scaleX < scaleY ? scaleX : scaleY
+        self.strokePaint.setStrokeWidth(2.0f * scale)
 
         canvas.save()
-        canvas.translate(b.left as f32, b.top as f32)
-        canvas.scale(s, s)
+        canvas.translate(bounds.left as f32, bounds.top as f32)
+        canvas.scale(scale, scale)
 
         if self.kind == ICON_CHEVRON_RIGHT:
-            val p = Path()
-            p.moveTo(9.5f, 6.5f)
-            p.lineTo(15.0f, 12.0f)
-            p.lineTo(9.5f, 17.5f)
-            canvas.drawPath(p, self.strokePaint)
+            val path = Path()
+            path.moveTo(9.5f, 6.5f)
+            path.lineTo(15.0f, 12.0f)
+            path.lineTo(9.5f, 17.5f)
+            canvas.drawPath(path, self.strokePaint)
         elif self.kind == ICON_TERMINAL:
             canvas.drawRoundRect(RectF(3.0f, 4.5f, 21.0f, 19.5f), 2.5f, 2.5f, self.strokePaint)
-            val p = Path()
-            p.moveTo(7.5f, 9.5f)
-            p.lineTo(10.5f, 12.0f)
-            p.lineTo(7.5f, 14.5f)
-            canvas.drawPath(p, self.strokePaint)
+            val path = Path()
+            path.moveTo(7.5f, 9.5f)
+            path.lineTo(10.5f, 12.0f)
+            path.lineTo(7.5f, 14.5f)
+            canvas.drawPath(path, self.strokePaint)
             canvas.drawLine(12.5f, 14.5f, 16.5f, 14.5f, self.strokePaint)
         elif self.kind == ICON_CLOSE:
             canvas.drawLine(6.5f, 6.5f, 17.5f, 17.5f, self.strokePaint)
@@ -155,13 +155,13 @@ class WavyProgressView extends View:
         self.trackPaint.setColor(trackColor)
         self.trackPaint.setStyle(Paint.Style.STROKE)
         self.trackPaint.setStrokeCap(Paint.Cap.ROUND)
-        self.trackPaint.setStrokeWidth(UiKit.dpF(ctx, 4.0f))
+        self.trackPaint.setStrokeWidth(UiKit.dpFloat(ctx, 4.0f))
 
         self.activePaint = Paint(Paint.ANTI_ALIAS_FLAG)
         self.activePaint.setColor(activeColor)
         self.activePaint.setStyle(Paint.Style.STROKE)
         self.activePaint.setStrokeCap(Paint.Cap.ROUND)
-        self.activePaint.setStrokeWidth(UiKit.dpF(ctx, 4.0f))
+        self.activePaint.setStrokeWidth(UiKit.dpFloat(ctx, 4.0f))
 
         self.wavePath = Path()
 
@@ -178,31 +178,31 @@ class WavyProgressView extends View:
             self.stopPhaseAnim()
         self.invalidate()
 
-    fn setIndeterminateMode(indet: bool) -> void:
-        if self.indeterminate == indet:
+    fn setIndeterminateMode(isIndeterminate: bool) -> void:
+        if self.indeterminate == isIndeterminate:
             return
-        self.indeterminate = indet
-        if indet:
+        self.indeterminate = isIndeterminate
+        if isIndeterminate:
             self.startPhaseAnim()
         self.invalidate()
 
     fn setProgressAnimated(value: f32) -> void:
-        var v = value
-        if v < 0.0f:
-            v = 0.0f
-        if v > 1.0f:
-            v = 1.0f
-        if (v - self.targetProgress) < 0.002f and (self.targetProgress - v) < 0.002f:
+        var clamped = value
+        if clamped < 0.0f:
+            clamped = 0.0f
+        if clamped > 1.0f:
+            clamped = 1.0f
+        if (clamped - self.targetProgress) < 0.002f and (self.targetProgress - clamped) < 0.002f:
             return
-        self.targetProgress = v
+        self.targetProgress = clamped
         if self.progressAnim != null:
             self.progressAnim.cancel()
-        val anim = ValueAnimator.ofFloat([self.progress, v])
+        val anim = ValueAnimator.ofFloat([self.progress, clamped])
         anim.setDuration(260)
         anim.setInterpolator(DecelerateInterpolator())
-        anim.addUpdateListener(|a| => {
-            val f = a.getAnimatedValue() as f32
-            self.progress = f
+        anim.addUpdateListener(|animator| => {
+            val current = animator.getAnimatedValue() as f32
+            self.progress = current
             self.invalidate()
         })
         anim.start()
@@ -215,9 +215,9 @@ class WavyProgressView extends View:
         anim.setDuration(900)
         anim.setRepeatCount(ValueAnimator.INFINITE)
         anim.setInterpolator(LinearInterpolator())
-        anim.addUpdateListener(|a| => {
-            val f = a.getAnimatedValue() as f32
-            self.phase = f
+        anim.addUpdateListener(|animator| => {
+            val currentPhase = animator.getAnimatedValue() as f32
+            self.phase = currentPhase
             self.invalidate()
         })
         anim.start()
@@ -237,61 +237,61 @@ class WavyProgressView extends View:
 
     @override
     fn onDraw(canvas: Canvas) -> void:
-        val w = self.getWidth() as f32
-        val h = self.getHeight() as f32
-        if w <= 0.0f or h <= 0.0f:
+        val width = self.getWidth() as f32
+        val height = self.getHeight() as f32
+        if width <= 0.0f or height <= 0.0f:
             return
-        val pad = UiKit.dpF(self.getContext(), 3.0f)
-        val startX = pad
-        val endX = w - pad
+        val padding = UiKit.dpFloat(self.getContext(), 3.0f)
+        val startX = padding
+        val endX = width - padding
         if endX <= startX:
             return
-        val cy = h * 0.5f
+        val centerY = height * 0.5f
 
         if self.indeterminate:
-            canvas.drawLine(startX, cy, endX, cy, self.trackPaint)
+            canvas.drawLine(startX, centerY, endX, centerY, self.trackPaint)
             val span = endX - startX
-            val segW = span * 0.35f
-            val t = self.phase / 6.283185f
-            val x0 = startX + (span + segW) * t - segW
-            val x1 = x0 + segW
-            val cx0 = x0 > startX ? x0 : startX
-            val cx1 = x1 < endX ? x1 : endX
-            if cx1 > cx0:
-                canvas.drawLine(cx0, cy, cx1, cy, self.activePaint)
+            val segmentWidth = span * 0.35f
+            val phaseFraction = self.phase / 6.283185f
+            val segmentStartRaw = startX + (span + segmentWidth) * phaseFraction - segmentWidth
+            val segmentEndRaw = segmentStartRaw + segmentWidth
+            val segmentStart = segmentStartRaw > startX ? segmentStartRaw : startX
+            val segmentEnd = segmentEndRaw < endX ? segmentEndRaw : endX
+            if segmentEnd > segmentStart:
+                canvas.drawLine(segmentStart, centerY, segmentEnd, centerY, self.activePaint)
             return
 
         val activeEnd = startX + (endX - startX) * self.progress
-        val gap = UiKit.dpF(self.getContext(), 6.0f)
+        val gap = UiKit.dpFloat(self.getContext(), 6.0f)
         val trackStart = activeEnd + (self.progress > 0.01f ? gap : 0.0f)
         if trackStart < endX:
-            canvas.drawLine(trackStart, cy, endX, cy, self.trackPaint)
+            canvas.drawLine(trackStart, centerY, endX, centerY, self.trackPaint)
 
         if activeEnd <= startX + 1.0f:
             return
 
         if !self.wavy:
-            canvas.drawLine(startX, cy, activeEnd, cy, self.activePaint)
+            canvas.drawLine(startX, centerY, activeEnd, centerY, self.activePaint)
             return
 
-        val amp = UiKit.dpF(self.getContext(), 2.4f)
-        val wavelength = UiKit.dpF(self.getContext(), 22.0f)
-        val step = UiKit.dpF(self.getContext(), 2.5f)
+        val amplitude = UiKit.dpFloat(self.getContext(), 2.4f)
+        val wavelength = UiKit.dpFloat(self.getContext(), 22.0f)
+        val step = UiKit.dpFloat(self.getContext(), 2.5f)
         self.wavePath.reset()
         var x = startX
-        var first = true
+        var firstPoint = true
         while x <= activeEnd:
             val angle = ((x - startX) / wavelength) * 6.283185f - self.phase
-            val y = cy + (Math.sin(angle as f64) as f32) * amp
-            if first:
+            val y = centerY + (Math.sin(angle as f64) as f32) * amplitude
+            if firstPoint:
                 self.wavePath.moveTo(x, y)
-                first = false
+                firstPoint = false
             else:
                 self.wavePath.lineTo(x, y)
             x += step
         if x - step < activeEnd:
             val angleEnd = ((activeEnd - startX) / wavelength) * 6.283185f - self.phase
-            val yEnd = cy + (Math.sin(angleEnd as f64) as f32) * amp
+            val yEnd = centerY + (Math.sin(angleEnd as f64) as f32) * amplitude
             self.wavePath.lineTo(activeEnd, yEnd)
         canvas.drawPath(self.wavePath, self.activePaint)
 
@@ -313,21 +313,21 @@ class M3Switch extends FrameLayout:
         self.enabledState = true
         self.progress = 0.0f
 
-        val w = UiKit.dp(ctx, 52)
-        val h = UiKit.dp(ctx, 32)
-        self.setLayoutParams(FrameLayout.LayoutParams(w, h))
+        val switchWidth = UiKit.dp(ctx, 52)
+        val switchHeight = UiKit.dp(ctx, 32)
+        self.setLayoutParams(FrameLayout.LayoutParams(switchWidth, switchHeight))
         self.setClickable(true)
         self.setFocusable(true)
         self.setClipToOutline(true)
         self.setOnClickListener(|_v| => self.toggle())
 
-        val th = View(ctx)
-        val thSize = UiKit.dp(ctx, 16)
-        val thLp = FrameLayout.LayoutParams(thSize, thSize)
-        thLp.gravity = Gravity.CENTER_VERTICAL
-        th.setLayoutParams(thLp)
-        self.thumb = th
-        self.addView(th)
+        val thumbView = View(ctx)
+        val thumbSize = UiKit.dp(ctx, 16)
+        val thumbLayoutParams = FrameLayout.LayoutParams(thumbSize, thumbSize)
+        thumbLayoutParams.gravity = Gravity.CENTER_VERTICAL
+        thumbView.setLayoutParams(thumbLayoutParams)
+        self.thumb = thumbView
+        self.addView(thumbView)
         self.applyVisual()
 
     fn setOnCheckedListener(listener: OnCheckedListener) -> void:
@@ -345,15 +345,15 @@ class M3Switch extends FrameLayout:
             return
         if self.anim != null:
             self.anim.cancel()
-        val a = ValueAnimator.ofFloat([self.progress, target])
-        a.setDuration(200)
-        a.setInterpolator(DecelerateInterpolator())
-        a.addUpdateListener(|va| => {
-            self.progress = va.getAnimatedValue() as f32
+        val animator = ValueAnimator.ofFloat([self.progress, target])
+        animator.setDuration(200)
+        animator.setInterpolator(DecelerateInterpolator())
+        animator.addUpdateListener(|valueAnimator| => {
+            self.progress = valueAnimator.getAnimatedValue() as f32
             self.applyVisual()
         })
-        a.start()
-        self.anim = a
+        animator.start()
+        self.anim = animator
 
     fn setSwitchEnabled(enabled: bool) -> void:
         self.enabledState = enabled
@@ -368,22 +368,22 @@ class M3Switch extends FrameLayout:
             self.listener.onCheckedChanged(self.checked)
 
     fn applyVisual() -> void:
-        val p = self.progress
-        val trackColor = UiKit.lerpColor(self.theme.surfaceContainerHighest, self.theme.primary, p)
-        val strokeColor = UiKit.lerpColor(self.theme.outlineVariant, self.theme.primary, p)
+        val progress = self.progress
+        val trackColor = UiKit.lerpColor(self.theme.surfaceContainerHighest, self.theme.primary, progress)
+        val strokeColor = UiKit.lerpColor(self.theme.outlineVariant, self.theme.primary, progress)
         self.setBackground(UiKit.pillBg(trackColor, strokeColor, UiKit.dp(self.ctx, 2)))
 
-        val minSize = UiKit.dpF(self.ctx, 16.0f)
-        val maxSize = UiKit.dpF(self.ctx, 24.0f)
-        val size = (minSize + (maxSize - minSize) * p) as i32
-        val thumbColor = UiKit.lerpColor(self.theme.onSurfaceVariant, self.theme.onPrimary, p)
+        val minSize = UiKit.dpFloat(self.ctx, 16.0f)
+        val maxSize = UiKit.dpFloat(self.ctx, 24.0f)
+        val size = (minSize + (maxSize - minSize) * progress) as i32
+        val thumbColor = UiKit.lerpColor(self.theme.onSurfaceVariant, self.theme.onPrimary, progress)
         self.thumb.setBackground(UiKit.pillBg(thumbColor))
 
-        val startX = UiKit.dpF(self.ctx, 8.0f)
-        val endX = UiKit.dpF(self.ctx, 24.0f)
-        val leftMargin = (startX + (endX - startX) * p) as i32
-        val lp = self.thumb.getLayoutParams() as FrameLayoutParams
-        lp.width = size
-        lp.height = size
-        lp.leftMargin = leftMargin
-        self.thumb.setLayoutParams(lp)
+        val startX = UiKit.dpFloat(self.ctx, 8.0f)
+        val endX = UiKit.dpFloat(self.ctx, 24.0f)
+        val leftMargin = (startX + (endX - startX) * progress) as i32
+        val layoutParams = self.thumb.getLayoutParams() as FrameLayoutParams
+        layoutParams.width = size
+        layoutParams.height = size
+        layoutParams.leftMargin = leftMargin
+        self.thumb.setLayoutParams(layoutParams)

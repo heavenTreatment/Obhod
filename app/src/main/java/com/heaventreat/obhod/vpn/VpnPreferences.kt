@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.heaventreat.obhod.preferences.privatePreferences
 import com.heaventreat.obhod.strategy.StrategyProfiles
 
+
 internal object VpnPreferences {
     private const val NAME = "obhod"
     private const val LEGACY_NAME = "zapret"

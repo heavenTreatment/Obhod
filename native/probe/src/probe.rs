@@ -71,11 +71,7 @@ pub fn probe_site(
     SiteProbeResult::fail()
 }
 
-fn probe_once(
-    agent: &ureq::Agent,
-    url: &str,
-    settings: &ProbeSettings,
-) -> Result<(), String> {
+fn probe_once(agent: &ureq::Agent, url: &str, settings: &ProbeSettings) -> Result<(), String> {
     let mut response = agent
         .get(url)
         .header("User-Agent", USER_AGENT)

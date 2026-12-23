@@ -1,5 +1,6 @@
 package com.heaventreat.obhod.proxy;
 
+// jni for native byedpi engine
 public final class ByeDpiEngine {
     public interface LogSink {
         void onLog(int priority, String tag, String message);

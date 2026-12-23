@@ -1,5 +1,6 @@
 package com.heaventreat.obhod.proxy
 
+
 object NativeTelegramProxy {
     init {
         System.loadLibrary("telegram_proxy")

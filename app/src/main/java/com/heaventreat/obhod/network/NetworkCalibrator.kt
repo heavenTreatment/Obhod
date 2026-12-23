@@ -24,6 +24,7 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SNIHostName
 
+
 internal object NetworkCalibrator {
     private const val TAG = "Calibrator"
 
@@ -91,6 +92,7 @@ internal object NetworkCalibrator {
     )
     private const val DNS_CONTROL_HOST = "gateway.discord.gg"
 
+    // returns calibration
     fun resolve(context: Context, networkKey: String, network: Network?): Result {
         if (network == null || networkKey.isBlank() || networkKey == "default") {
             return Result(
@@ -133,6 +135,7 @@ internal object NetworkCalibrator {
             networkDetails = networkDetails
         )
     }
+
 
     internal fun inspectNetwork(context: Context, network: Network): NetworkDetails {
         val connectivityManager =
@@ -226,6 +229,7 @@ internal object NetworkCalibrator {
             systemAddressList.take(2).any { address ->
                 probeTlsAddress(network, DNS_CONTROL_HOST, address)
             } -> DnsComparison.ANSWERS_DIFFER_TLS_OK
+
             else -> DnsComparison.ANSWERS_DIFFER_TLS_FAILED
         }
     }

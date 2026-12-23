@@ -9,6 +9,7 @@ use jni::sys::jstring;
 use jni::JNIEnv;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
+// adapter ProbeHost
 struct JniHost<'a, 'local> {
     env: &'a mut JNIEnv<'local>,
     host: JObject<'local>,
@@ -118,16 +119,18 @@ impl ProbeHost for JniHost<'_, '_> {
             Err(_) => return,
         };
         let host = &self.host;
-        let result = self.env.with_local_frame(4, |env| -> jni::errors::Result<()> {
-            let value = env.new_string(payload)?;
-            env.call_method(
-                host,
-                "onProgress",
-                "(Ljava/lang/String;)V",
-                &[JValue::Object(&value)],
-            )?;
-            Ok(())
-        });
+        let result = self
+            .env
+            .with_local_frame(4, |env| -> jni::errors::Result<()> {
+                let value = env.new_string(payload)?;
+                env.call_method(
+                    host,
+                    "onProgress",
+                    "(Ljava/lang/String;)V",
+                    &[JValue::Object(&value)],
+                )?;
+                Ok(())
+            });
         if let Err(error) = result {
             self.record(error);
         }
@@ -150,7 +153,8 @@ pub extern "system" fn Java_com_heaventreat_obhod_strategy_NativeStrategySearch_
         Ok(value) => value.into(),
         Err(_) => {
             let _ = env.exception_clear();
-            return match env.new_string(failure("не удалось прочитать конфигурацию поиска")) {
+            return match env.new_string(failure("не удалось прочитать конфигурацию поиска"))
+            {
                 Ok(value) => value.into_raw(),
                 Err(_) => std::ptr::null_mut(),
             };

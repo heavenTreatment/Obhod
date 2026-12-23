@@ -24,7 +24,7 @@ class UpdateBannerView:
         self.theme = theme
         val container = LinearLayout(ctx)
         container.setOrientation(LinearLayout.VERTICAL)
-        container.setBackground(UiKit.bottomRoundedBg(theme.surfaceContainerHigh, UiKit.dpF(ctx, 24.0f)))
+        container.setBackground(UiKit.bottomRoundedBg(theme.surfaceContainerHigh, UiKit.dpFloat(ctx, 24.0f)))
         container.setPadding(UiKit.dp(ctx, 16), UiKit.dp(ctx, 14), UiKit.dp(ctx, 16), UiKit.dp(ctx, 16))
         container.setVisibility(View.GONE)
         self.root = container
@@ -34,14 +34,14 @@ class UpdateBannerView:
         topRow.setGravity(Gravity.CENTER_VERTICAL)
 
         val badge = FrameLayout(ctx)
-        val s40 = UiKit.dp(ctx, 40)
-        badge.setLayoutParams(LinearLayout.LayoutParams(s40, s40))
+        val badgeSize = UiKit.dp(ctx, 40)
+        badge.setLayoutParams(LinearLayout.LayoutParams(badgeSize, badgeSize))
         badge.setBackground(UiKit.pillBg(theme.primaryContainer))
         badge.setClipToOutline(true)
-        val dlIcon = UiKit.makeVectorIcon(ctx, M3VectorDrawable.ICON_DOWNLOAD, UiKit.dp(ctx, 20), theme.onPrimaryContainer)
-        val dlLp = FrameLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20))
-        dlLp.gravity = Gravity.CENTER
-        badge.addView(dlIcon, dlLp)
+        val downloadIcon = UiKit.makeVectorIcon(ctx, M3VectorDrawable.ICON_DOWNLOAD, UiKit.dp(ctx, 20), theme.onPrimaryContainer)
+        val downloadIconLayoutParams = FrameLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20))
+        downloadIconLayoutParams.gravity = Gravity.CENTER
+        badge.addView(downloadIcon, downloadIconLayoutParams)
         topRow.addView(badge)
 
         topRow.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 12), 0))
@@ -57,8 +57,8 @@ class UpdateBannerView:
         topRow.addView(textCol, textLp)
 
         val closeBtn = FrameLayout(ctx)
-        val s36c = UiKit.dp(ctx, 36)
-        closeBtn.setLayoutParams(LinearLayout.LayoutParams(s36c, s36c))
+        val closeButtonSize = UiKit.dp(ctx, 36)
+        closeBtn.setLayoutParams(LinearLayout.LayoutParams(closeButtonSize, closeButtonSize))
         closeBtn.setBackground(UiKit.rippleBg(ColorDrawable(Color.TRANSPARENT), UiKit.withAlpha(theme.primary, 0.12f), 9999.0f))
         closeBtn.setClipToOutline(true)
         closeBtn.setClickable(true)
@@ -112,20 +112,20 @@ class UpdateBannerView:
 object UpdatePromptDialogs:
     static fn show(ctx: Context, theme: ObhodTheme, bridge: ObhodUiBridge, tag: String, onDismiss: Runnable) -> Dialog:
         val holder = ObhodDialogs.buildDialogCard(ctx, theme, bridge, "")
-        val dlg = holder.dialog
+        val dialog = holder.dialog
         val card = holder.card
 
         val badge = FrameLayout(ctx)
-        val s52 = UiKit.dp(ctx, 52)
-        val bLp = LinearLayout.LayoutParams(s52, s52)
-        bLp.gravity = Gravity.CENTER_HORIZONTAL
-        badge.setLayoutParams(bLp)
+        val badgeSize = UiKit.dp(ctx, 52)
+        val badgeLayoutParams = LinearLayout.LayoutParams(badgeSize, badgeSize)
+        badgeLayoutParams.gravity = Gravity.CENTER_HORIZONTAL
+        badge.setLayoutParams(badgeLayoutParams)
         badge.setBackground(UiKit.pillBg(theme.primaryContainer))
         badge.setClipToOutline(true)
-        val dlIcon = UiKit.makeVectorIcon(ctx, M3VectorDrawable.ICON_DOWNLOAD, UiKit.dp(ctx, 26), theme.onPrimaryContainer)
-        val dlLp = FrameLayout.LayoutParams(UiKit.dp(ctx, 26), UiKit.dp(ctx, 26))
-        dlLp.gravity = Gravity.CENTER
-        badge.addView(dlIcon, dlLp)
+        val downloadIcon = UiKit.makeVectorIcon(ctx, M3VectorDrawable.ICON_DOWNLOAD, UiKit.dp(ctx, 26), theme.onPrimaryContainer)
+        val downloadIconLayoutParams = FrameLayout.LayoutParams(UiKit.dp(ctx, 26), UiKit.dp(ctx, 26))
+        downloadIconLayoutParams.gravity = Gravity.CENTER
+        badge.addView(downloadIcon, downloadIconLayoutParams)
         card.addView(badge)
         card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 14)))
 
@@ -148,25 +148,25 @@ object UpdatePromptDialogs:
         card.addView(versionTv, versionLp)
         card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 16)))
 
-        val dlBtn = LinearLayout(ctx)
-        dlBtn.setOrientation(LinearLayout.HORIZONTAL)
-        dlBtn.setGravity(Gravity.CENTER)
-        dlBtn.setMinimumHeight(UiKit.dp(ctx, 48))
-        dlBtn.setPadding(UiKit.dp(ctx, 18), UiKit.dp(ctx, 12), UiKit.dp(ctx, 18), UiKit.dp(ctx, 12))
-        dlBtn.setBackground(UiKit.rippleBg(UiKit.pillBg(theme.primary), UiKit.withAlpha(theme.onPrimary, 0.14f), 9999.0f))
-        dlBtn.setClipToOutline(true)
-        dlBtn.setClickable(true)
-        dlBtn.setFocusable(true)
-        dlBtn.setOnClickListener(|_v| => {
-            dlg.setOnDismissListener(null)
-            dlg.dismiss()
+        val downloadButton = LinearLayout(ctx)
+        downloadButton.setOrientation(LinearLayout.HORIZONTAL)
+        downloadButton.setGravity(Gravity.CENTER)
+        downloadButton.setMinimumHeight(UiKit.dp(ctx, 48))
+        downloadButton.setPadding(UiKit.dp(ctx, 18), UiKit.dp(ctx, 12), UiKit.dp(ctx, 18), UiKit.dp(ctx, 12))
+        downloadButton.setBackground(UiKit.rippleBg(UiKit.pillBg(theme.primary), UiKit.withAlpha(theme.onPrimary, 0.14f), 9999.0f))
+        downloadButton.setClipToOutline(true)
+        downloadButton.setClickable(true)
+        downloadButton.setFocusable(true)
+        downloadButton.setOnClickListener(|_v| => {
+            dialog.setOnDismissListener(null)
+            dialog.dismiss()
             bridge.onDownloadUpdate()
         })
-        dlBtn.addView(UiKit.makeVectorIcon(ctx, M3VectorDrawable.ICON_DOWNLOAD, UiKit.dp(ctx, 18), theme.onPrimary))
-        dlBtn.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 8), 0))
-        dlBtn.addView(UiKit.makeText(ctx, "Скачать", 14.0f, theme.onPrimary, true, false))
-        dlBtn.setLayoutParams(LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        card.addView(dlBtn)
+        downloadButton.addView(UiKit.makeVectorIcon(ctx, M3VectorDrawable.ICON_DOWNLOAD, UiKit.dp(ctx, 18), theme.onPrimary))
+        downloadButton.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 8), 0))
+        downloadButton.addView(UiKit.makeText(ctx, "Скачать", 14.0f, theme.onPrimary, true, false))
+        downloadButton.setLayoutParams(LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        card.addView(downloadButton)
         card.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 10)))
 
         val row = LinearLayout(ctx)
@@ -182,34 +182,34 @@ object UpdatePromptDialogs:
         laterTv.setClickable(true)
         laterTv.setFocusable(true)
         laterTv.setOnClickListener(|_v| => {
-            dlg.setOnDismissListener(null)
-            dlg.dismiss()
+            dialog.setOnDismissListener(null)
+            dialog.dismiss()
             bridge.onRemindUpdateLater()
         })
         row.addView(laterTv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f))
         row.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 8), 0))
 
-        val ghBtn = LinearLayout(ctx)
-        ghBtn.setOrientation(LinearLayout.HORIZONTAL)
-        ghBtn.setGravity(Gravity.CENTER)
-        ghBtn.setMinimumHeight(UiKit.dp(ctx, 44))
-        ghBtn.setPadding(UiKit.dp(ctx, 14), UiKit.dp(ctx, 10), UiKit.dp(ctx, 14), UiKit.dp(ctx, 10))
-        ghBtn.setBackground(UiKit.rippleBg(UiKit.pillBg(Color.TRANSPARENT, theme.outlineVariant, UiKit.dp(ctx, 1)), UiKit.withAlpha(theme.primary, 0.10f), 9999.0f))
-        ghBtn.setClipToOutline(true)
-        ghBtn.setClickable(true)
-        ghBtn.setFocusable(true)
-        ghBtn.setOnClickListener(|_v| => {
-            dlg.setOnDismissListener(null)
-            dlg.dismiss()
+        val githubButton = LinearLayout(ctx)
+        githubButton.setOrientation(LinearLayout.HORIZONTAL)
+        githubButton.setGravity(Gravity.CENTER)
+        githubButton.setMinimumHeight(UiKit.dp(ctx, 44))
+        githubButton.setPadding(UiKit.dp(ctx, 14), UiKit.dp(ctx, 10), UiKit.dp(ctx, 14), UiKit.dp(ctx, 10))
+        githubButton.setBackground(UiKit.rippleBg(UiKit.pillBg(Color.TRANSPARENT, theme.outlineVariant, UiKit.dp(ctx, 1)), UiKit.withAlpha(theme.primary, 0.10f), 9999.0f))
+        githubButton.setClipToOutline(true)
+        githubButton.setClickable(true)
+        githubButton.setFocusable(true)
+        githubButton.setOnClickListener(|_v| => {
+            dialog.setOnDismissListener(null)
+            dialog.dismiss()
             bridge.onOpenUpdateGitHub()
         })
-        ghBtn.addView(UiKit.makeIcon(ctx, bridge.iconGithub(), UiKit.dp(ctx, 16), theme.primary))
-        ghBtn.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 5), 0))
-        ghBtn.addView(UiKit.makeText(ctx, "GitHub", 13.0f, theme.primary, true, false))
-        row.addView(ghBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        githubButton.addView(UiKit.makeIcon(ctx, bridge.iconGithub(), UiKit.dp(ctx, 16), theme.primary))
+        githubButton.addView(UiKit.makeSpacer(ctx, UiKit.dp(ctx, 5), 0))
+        githubButton.addView(UiKit.makeText(ctx, "GitHub", 13.0f, theme.primary, true, false))
+        row.addView(githubButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         card.addView(row)
         if onDismiss != null:
-            dlg.setOnDismissListener(|_d| => onDismiss.run())
-        dlg.show()
-        return dlg
+            dialog.setOnDismissListener(|_d| => onDismiss.run())
+        dialog.show()
+        return dialog

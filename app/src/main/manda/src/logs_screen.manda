@@ -48,10 +48,10 @@ class LogsAdapter extends BaseAdapter:
         if row == null:
             row = LinearLayout(self.ctx)
             row.setOrientation(LinearLayout.VERTICAL)
-            val p12 = UiKit.dp(self.ctx, 14)
-            row.setPadding(p12, UiKit.dp(self.ctx, 11), p12, UiKit.dp(self.ctx, 11))
-            val cardBg = UiKit.roundedBg(self.theme.surfaceContainerLow, UiKit.dpF(self.ctx, 20.0f), UiKit.withAlpha(self.theme.outlineVariant, 0.45f), UiKit.dp(self.ctx, 1))
-            row.setBackground(UiKit.rippleBg(cardBg, UiKit.withAlpha(self.theme.primary, 0.08f), UiKit.dpF(self.ctx, 20.0f)))
+            val horizontalPadding = UiKit.dp(self.ctx, 14)
+            row.setPadding(horizontalPadding, UiKit.dp(self.ctx, 11), horizontalPadding, UiKit.dp(self.ctx, 11))
+            val cardBackground = UiKit.roundedBg(self.theme.surfaceContainerLow, UiKit.dpFloat(self.ctx, 20.0f), UiKit.withAlpha(self.theme.outlineVariant, 0.45f), UiKit.dp(self.ctx, 1))
+            row.setBackground(UiKit.rippleBg(cardBackground, UiKit.withAlpha(self.theme.primary, 0.08f), UiKit.dpFloat(self.ctx, 20.0f)))
             row.setClipToOutline(true)
             row.setClickable(true)
             row.setFocusable(true)
@@ -68,18 +68,19 @@ class LogsAdapter extends BaseAdapter:
             tagView.setSingleLine(true)
             metaRow.addView(tagView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f))
 
-            val lvlPillView = LinearLayout(self.ctx)
-            lvlPillView.setOrientation(LinearLayout.HORIZONTAL)
-            lvlPillView.setGravity(Gravity.CENTER_VERTICAL)
-            lvlPillView.setPadding(UiKit.dp(self.ctx, 7), UiKit.dp(self.ctx, 2), UiKit.dp(self.ctx, 7), UiKit.dp(self.ctx, 2))
-            lvlPillView.setBackground(UiKit.pillBg(self.theme.errorContainer))
-            lvlPillView.setClipToOutline(true)
-            val lvlLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lvlLp.leftMargin = UiKit.dp(self.ctx, 8)
-            metaRow.addView(lvlPillView, lvlLp)
+            # Маленькая плашка с уровнем W/E; для обычных записей скрывается.
+            val levelPillView = LinearLayout(self.ctx)
+            levelPillView.setOrientation(LinearLayout.HORIZONTAL)
+            levelPillView.setGravity(Gravity.CENTER_VERTICAL)
+            levelPillView.setPadding(UiKit.dp(self.ctx, 7), UiKit.dp(self.ctx, 2), UiKit.dp(self.ctx, 7), UiKit.dp(self.ctx, 2))
+            levelPillView.setBackground(UiKit.pillBg(self.theme.errorContainer))
+            levelPillView.setClipToOutline(true)
+            val levelPillLayoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            levelPillLayoutParams.leftMargin = UiKit.dp(self.ctx, 8)
+            metaRow.addView(levelPillView, levelPillLayoutParams)
 
-            val lvlView = UiKit.makeText(self.ctx, "", 10.0f, self.theme.error, true, false, 0.04f)
-            lvlPillView.addView(lvlView)
+            val levelView = UiKit.makeText(self.ctx, "", 10.0f, self.theme.error, true, false, 0.04f)
+            levelPillView.addView(levelView)
 
             row.addView(metaRow)
 
@@ -90,27 +91,27 @@ class LogsAdapter extends BaseAdapter:
             row.addView(msgView, msgLp)
 
         val meta = row.getChildAt(0) as LinearLayout
-        val timeTv = meta.getChildAt(0) as TextView
-        val tagTv = meta.getChildAt(2) as TextView
-        val lvlPill = meta.getChildAt(3) as LinearLayout
-        val lvlTv = lvlPill.getChildAt(0) as TextView
-        val msgTv = row.getChildAt(1) as TextView
+        val timeView = meta.getChildAt(0) as TextView
+        val tagView = meta.getChildAt(2) as TextView
+        val levelPill = meta.getChildAt(3) as LinearLayout
+        val levelView = levelPill.getChildAt(0) as TextView
+        val messageView = row.getChildAt(1) as TextView
 
         val level = self.bridge.logLevel(position)
         val warning = level == "W" or level == "E"
         val accent = warning ? self.theme.error : self.theme.onSurfaceVariant
 
-        timeTv.setText(self.bridge.logTime(position))
-        tagTv.setText(self.bridge.logTag(position))
+        timeView.setText(self.bridge.logTime(position))
+        tagView.setText(self.bridge.logTag(position))
         if level != "I":
-            lvlPill.setVisibility(View.VISIBLE)
-            lvlPill.setBackground(UiKit.pillBg(self.theme.errorContainer))
-            lvlTv.setText(level)
-            lvlTv.setTextColor(self.theme.error)
+            levelPill.setVisibility(View.VISIBLE)
+            levelPill.setBackground(UiKit.pillBg(self.theme.errorContainer))
+            levelView.setText(level)
+            levelView.setTextColor(self.theme.error)
         else:
-            lvlPill.setVisibility(View.GONE)
-        msgTv.setText(self.bridge.logMessage(position))
-        msgTv.setTextColor(warning ? accent : self.theme.onSurface)
+            levelPill.setVisibility(View.GONE)
+        messageView.setText(self.bridge.logMessage(position))
+        messageView.setTextColor(warning ? accent : self.theme.onSurface)
         val pos = position
         row.setOnClickListener(|_v| => {
             if self.onRowClick != null:
@@ -184,27 +185,27 @@ class LogsScreen:
         val emptyCard = LinearLayout(ctx)
         emptyCard.setOrientation(LinearLayout.VERTICAL)
         emptyCard.setGravity(Gravity.CENTER_HORIZONTAL)
-        val p24 = UiKit.dp(ctx, 24)
-        emptyCard.setPadding(p24, UiKit.dp(ctx, 28), p24, UiKit.dp(ctx, 28))
-        emptyCard.setBackground(UiKit.roundedBg(theme.surfaceContainerLow, UiKit.dpF(ctx, 32.0f), UiKit.withAlpha(theme.outlineVariant, 0.55f), UiKit.dp(ctx, 1)))
+        val horizontalPadding = UiKit.dp(ctx, 24)
+        emptyCard.setPadding(horizontalPadding, UiKit.dp(ctx, 28), horizontalPadding, UiKit.dp(ctx, 28))
+        emptyCard.setBackground(UiKit.roundedBg(theme.surfaceContainerLow, UiKit.dpFloat(ctx, 32.0f), UiKit.withAlpha(theme.outlineVariant, 0.55f), UiKit.dp(ctx, 1)))
         emptyCard.setClipToOutline(true)
 
         val ring = FrameLayout(ctx)
-        val s76 = UiKit.dp(ctx, 76)
-        ring.setLayoutParams(LinearLayout.LayoutParams(s76, s76))
+        val ringSize = UiKit.dp(ctx, 76)
+        ring.setLayoutParams(LinearLayout.LayoutParams(ringSize, ringSize))
         ring.setBackground(UiKit.pillBg(theme.surfaceContainerHigh))
         ring.setClipToOutline(true)
         val inner = FrameLayout(ctx)
-        val s52 = UiKit.dp(ctx, 52)
-        val innerLp = FrameLayout.LayoutParams(s52, s52)
-        innerLp.gravity = Gravity.CENTER
+        val innerSize = UiKit.dp(ctx, 52)
+        val innerLayoutParams = FrameLayout.LayoutParams(innerSize, innerSize)
+        innerLayoutParams.gravity = Gravity.CENTER
         inner.setBackground(UiKit.pillBg(theme.secondaryContainer))
         inner.setClipToOutline(true)
-        val ic = UiKit.makeIcon(ctx, bridge.iconAudit(), UiKit.dp(ctx, 26), theme.onSecondaryContainer)
-        val icLp = FrameLayout.LayoutParams(UiKit.dp(ctx, 26), UiKit.dp(ctx, 26))
-        icLp.gravity = Gravity.CENTER
-        inner.addView(ic, icLp)
-        ring.addView(inner, innerLp)
+        val emptyIcon = UiKit.makeIcon(ctx, bridge.iconAudit(), UiKit.dp(ctx, 26), theme.onSecondaryContainer)
+        val emptyIconLayoutParams = FrameLayout.LayoutParams(UiKit.dp(ctx, 26), UiKit.dp(ctx, 26))
+        emptyIconLayoutParams.gravity = Gravity.CENTER
+        inner.addView(emptyIcon, emptyIconLayoutParams)
+        ring.addView(inner, innerLayoutParams)
         emptyCard.addView(ring)
         emptyCard.addView(UiKit.makeSpacer(ctx, 0, UiKit.dp(ctx, 16)))
 
@@ -221,31 +222,31 @@ class LogsScreen:
         col.addView(emptyWrap, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f))
 
         self.adapter = LogsAdapter(ctx, theme, bridge, |pos| => self.handleRowClick(pos))
-        val lv = ListView(ctx)
-        lv.setDivider(ColorDrawable(Color.TRANSPARENT))
-        lv.setDividerHeight(UiKit.dp(ctx, 8))
-        lv.setPadding(0, UiKit.dp(ctx, 10), 0, UiKit.dp(ctx, 96))
-        lv.setClipToPadding(false)
-        lv.setAdapter(self.adapter)
-        self.listView = lv
-        col.addView(lv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f))
+        val list = ListView(ctx)
+        list.setDivider(ColorDrawable(Color.TRANSPARENT))
+        list.setDividerHeight(UiKit.dp(ctx, 8))
+        list.setPadding(0, UiKit.dp(ctx, 10), 0, UiKit.dp(ctx, 96))
+        list.setClipToPadding(false)
+        list.setAdapter(self.adapter)
+        self.listView = list
+        col.addView(list, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f))
 
         self.refresh()
 
-    fn makeIconBtn(ctx: Context, theme: ObhodTheme, iv: ImageView, desc: String, onClick: OnClickListener) -> FrameLayout:
-        val btn = FrameLayout(ctx)
-        val s40 = UiKit.dp(ctx, 40)
-        btn.setLayoutParams(LinearLayout.LayoutParams(s40, s40))
-        btn.setBackground(UiKit.rippleBg(UiKit.pillBg(theme.surfaceContainerHigh), UiKit.withAlpha(theme.primary, 0.12f), 9999.0f))
-        btn.setClipToOutline(true)
-        btn.setClickable(true)
-        btn.setFocusable(true)
-        btn.setContentDescription(desc)
-        btn.setOnClickListener(onClick)
-        val lp = FrameLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20))
-        lp.gravity = Gravity.CENTER
-        btn.addView(iv, lp)
-        return btn
+    fn makeIconBtn(ctx: Context, theme: ObhodTheme, iconView: ImageView, description: String, onClick: OnClickListener) -> FrameLayout:
+        val button = FrameLayout(ctx)
+        val buttonSize = UiKit.dp(ctx, 40)
+        button.setLayoutParams(LinearLayout.LayoutParams(buttonSize, buttonSize))
+        button.setBackground(UiKit.rippleBg(UiKit.pillBg(theme.surfaceContainerHigh), UiKit.withAlpha(theme.primary, 0.12f), 9999.0f))
+        button.setClipToOutline(true)
+        button.setClickable(true)
+        button.setFocusable(true)
+        button.setContentDescription(description)
+        button.setOnClickListener(onClick)
+        val iconLayoutParams = FrameLayout.LayoutParams(UiKit.dp(ctx, 20), UiKit.dp(ctx, 20))
+        iconLayoutParams.gravity = Gravity.CENTER
+        button.addView(iconView, iconLayoutParams)
+        return button
 
     fn handleRowClick(pos: i32) -> void:
         if pos >= 0 and pos < self.bridge.logCount():

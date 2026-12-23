@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.Intent
 import java.util.UUID
 
+// i don't really give a fuck already.
+//
+// obviously you can see what it does, why would you need
+// comments then?
 internal object QuickSettingsIntent {
     const val ACTION_START_FROM_TILE = "com.heaventreat.obhod.action.START_FROM_TILE"
     private const val EXTRA_TILE_TOKEN = "com.heaventreat.obhod.extra.TILE_TOKEN"

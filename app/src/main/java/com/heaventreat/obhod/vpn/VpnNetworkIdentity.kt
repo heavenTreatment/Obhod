@@ -25,7 +25,6 @@ internal class VpnNetworkIdentity(
         if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
             val telephony = context.getSystemService(TelephonyManager::class.java)
             val canReadTelephony = canReadTelephony()
-            // networkOperator и simOperator не требуют разрешений
             val operator = runCatching { telephony.networkOperator }.getOrNull().orEmpty()
                 .ifBlank { runCatching { telephony.simOperator }.getOrNull().orEmpty() }
             val radio = if (canReadTelephony) {
@@ -52,7 +51,6 @@ internal class VpnNetworkIdentity(
             return "wifi_" + sha1(wifiName).take(12)
         }
         val link = connectivity.getLinkProperties(network)
-        // Только шлюза мало: 192.168.0.1 есть почти везде
         val gateway = link?.routes
             ?.firstOrNull { it.destination.prefixLength == 0 && it.gateway != null }
             ?.gateway?.hostAddress.orEmpty()

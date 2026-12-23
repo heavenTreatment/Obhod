@@ -1,3 +1,10 @@
+/* Честно говоря, это будет первый ру коммент, но эта хуета
+настолько была сложная в реализации и в прикрутке к раст части, что
+я был уже натурально готов бросить часть обхода тг.
+
+Если кто то будет это трогать еще - пожалуйста, сделайте это чуть проще */
+
+
 package com.heaventreat.obhod.proxy;
 
 import android.content.Context;
@@ -17,6 +24,7 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
+// local mtproxy config
 public final class TelegramProxyConfig {
     public static final String HOST = "127.0.0.1";
     public static final int PORT = 1444;
@@ -32,6 +40,7 @@ public final class TelegramProxyConfig {
 
     private TelegramProxyConfig() {}
 
+    // returns exist session
     public static synchronized String getOrCreateSecret(Context context) {
         SharedPreferences preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String encrypted = preferences.getString(ENCRYPTED_SECRET_KEY, null);
@@ -72,6 +81,7 @@ public final class TelegramProxyConfig {
             .apply();
     }
 
+    // creates or pulls out aes-256 key at AndroidKeyStore
     private static SecretKey getOrCreateKey() throws GeneralSecurityException {
         KeyStore keyStore = KeyStore.getInstance(KEYSTORE);
         try {
@@ -99,6 +109,7 @@ public final class TelegramProxyConfig {
         );
         return generator.generateKey();
     }
+
 
     private static String encrypt(String secret) {
         try {

@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+// um, i don't actually know if it really work how i want, but i'm sure there
+// is problem with initialization of install manager of what is that called.
 internal object UpdateInstallFlow {
     private const val TAG = "AppUpdate"
     private const val STATUS_ACTION = "com.heaventreat.obhod.UPDATE_INSTALL_STATUS"
@@ -31,16 +33,17 @@ internal object UpdateInstallFlow {
     private val installLock = Any()
     private val inFlightDownloads = mutableSetOf<Long>()
     private val foregroundActive = AtomicBoolean(false)
-    private val _pendingConfirmation = MutableStateFlow<Intent?>(null)
-    val pendingConfirmation: StateFlow<Intent?> = _pendingConfirmation.asStateFlow()
+
+    private val pendingConfirmationFlow = MutableStateFlow<Intent?>(null)
+    val pendingConfirmation: StateFlow<Intent?> = pendingConfirmationFlow.asStateFlow()
 
     fun setForegroundActive(active: Boolean) {
         foregroundActive.set(active)
     }
 
     fun consumePendingConfirmation(): Intent? = synchronized(installLock) {
-        val intent = _pendingConfirmation.value
-        _pendingConfirmation.value = null
+        val intent = pendingConfirmationFlow.value
+        pendingConfirmationFlow.value = null
         intent
     }
 
@@ -100,6 +103,7 @@ internal object UpdateInstallFlow {
 
     private fun verifyApk(context: Context, apkFile: File, tag: String) {
         val flags = PackageManager.GET_SIGNING_CERTIFICATES
+
         @Suppress("DEPRECATION")
         val archive = context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, flags)
             ?: throw IOException("Downloaded file is not a valid APK")
@@ -127,8 +131,8 @@ internal object UpdateInstallFlow {
         apkCertificates: Set<List<Byte>>?,
         installedCertificates: Set<List<Byte>>?
     ): Boolean = !apkCertificates.isNullOrEmpty() &&
-        !installedCertificates.isNullOrEmpty() &&
-        apkCertificates.all { it in installedCertificates }
+            !installedCertificates.isNullOrEmpty() &&
+            apkCertificates.all { it in installedCertificates }
 
     internal fun validateApkVersion(tag: String, apkVersionName: String?, installedVersionName: String?) {
         val expectedVersion = ReleaseVersion.parse(tag)
@@ -190,7 +194,7 @@ internal object UpdateInstallFlow {
                     return
                 }
                 UpdateNotifications.showInstall(context, confirmationIntent, tag)
-                _pendingConfirmation.value = confirmationIntent
+                pendingConfirmationFlow.value = confirmationIntent
                 if (!foregroundActive.get()) {
                     try {
                         launchConfirmationActivity(context, confirmationIntent)
@@ -199,8 +203,9 @@ internal object UpdateInstallFlow {
                     }
                 }
             }
+
             PackageInstaller.STATUS_SUCCESS -> {
-                _pendingConfirmation.value = null
+                pendingConfirmationFlow.value = null
                 if (downloadId >= 0L) {
                     context.getSystemService(DownloadManager::class.java).remove(downloadId)
                 }
@@ -208,8 +213,9 @@ internal object UpdateInstallFlow {
                 UpdateNotifications.cancel(context)
                 AppLog.i(TAG, "Version $tag installed")
             }
+
             else -> {
-                _pendingConfirmation.value = null
+                pendingConfirmationFlow.value = null
                 val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                     ?: "Package installer rejected the update"
                 fail(context, downloadId, tag, message)

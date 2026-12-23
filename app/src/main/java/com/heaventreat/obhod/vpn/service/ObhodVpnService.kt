@@ -1,4 +1,5 @@
 package com.heaventreat.obhod.vpn.service
+
 import com.heaventreat.obhod.vpn.VpnNetworkIdentity
 import com.heaventreat.obhod.vpn.VpnPreferences
 
@@ -35,6 +36,10 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicLong
 
+
+// reading this code while want to fix engine.
+//
+// hell nah bro
 class ObhodVpnService : VpnService() {
     companion object {
         const val ACTION_START = "com.heaventreat.obhod.vpn.START"
@@ -50,16 +55,23 @@ class ObhodVpnService : VpnService() {
         private const val WATCHDOG_MAX_TUNNEL_RESTARTS = 3
     }
 
-    @Volatile private var vpnInterface: ParcelFileDescriptor? = null
+    @Volatile
+    private var vpnInterface: ParcelFileDescriptor? = null
     private var telegramProxyStarted = false
     private var byedpiStarted = false
     private var tunnelStarted = false
-    @Volatile private var rootActive = false
-    @Volatile private var starting = false
-    @Volatile private var stopRequested = false
-    @Volatile private var startPending = false
-    @Volatile private var destroyed = false
-    @Volatile private var networkCallbackRegistered = false
+    @Volatile
+    private var rootActive = false
+    @Volatile
+    private var starting = false
+    @Volatile
+    private var stopRequested = false
+    @Volatile
+    private var startPending = false
+    @Volatile
+    private var destroyed = false
+    @Volatile
+    private var networkCallbackRegistered = false
     private var networkRefreshQueued = false
     private var configuredNetworkFingerprint = ""
     private var networkChangeGeneration = 0L
@@ -95,6 +107,7 @@ class ObhodVpnService : VpnService() {
         override fun onLost(network: Network) = queueNetworkRefresh()
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
             queueNetworkRefresh()
+
         override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) =
             queueNetworkRefresh()
     }
@@ -192,7 +205,6 @@ class ObhodVpnService : VpnService() {
         }
         stopRequested = false
         val generation = sessionGeneration.incrementAndGet()
-        // STOP мог прийти между первой проверкой и сбросом флага
         if (requestId != startRequestId.get()) {
             stopRequested = true
             return
@@ -365,7 +377,7 @@ class ObhodVpnService : VpnService() {
             AppLog.i(
                 TAG,
                 "Калибровка сети: ${calibration.signal.storageValue}" +
-                    if (calibration.fromCache) " (кэш)" else ""
+                        if (calibration.fromCache) " (кэш)" else ""
             )
             AppLog.i(TAG, "DNS Discord/system-vs-DoH: ${calibration.dnsComparison.storageValue}")
             logNetworkDetails(calibration.networkDetails)
@@ -401,7 +413,7 @@ class ObhodVpnService : VpnService() {
             AppLog.i(
                 TAG,
                 "IPv6 ${if (ipv6Available) "через VPN" else "в обход VPN"}, " +
-                    "underlying network ${if (network != null) "привязана" else "не определена"}, TUN MTU $mtu"
+                        "underlying network ${if (network != null) "привязана" else "не определена"}, TUN MTU $mtu"
             )
             val engineIntent = Intent(this, ByeDpiEngineService::class.java)
                 .setAction(ByeDpiEngineService.ACTION_START)
@@ -766,7 +778,6 @@ misc:
 
     private fun refreshUnderlyingNetwork(generation: Long) {
         if (destroyed || isCancelled(generation)) return
-        // Нет сети: ничего не разбираем, ждём следующий callback
         val current = underlyingNetwork() ?: return
         if (vpnInterface != null) setUnderlyingNetworks(arrayOf(current))
         if (rootActive) {
@@ -803,7 +814,6 @@ misc:
         if (isCancelled(generation)) return
         starting = true
         try {
-            // Без долгого подбора, пока VPN снят: кэш сети или последний победитель
             startVpn(generation, ByeByeDpiManager.quickSelection(this, networkKey))
         } finally {
             starting = false

@@ -23,6 +23,7 @@ import org.json.JSONObject
 private typealias Candidate = AutoStrategyProbe.Candidate
 private typealias Config = AutoStrategyProbe.Config
 
+// stratagy picker and caching
 internal object ByeByeDpiManager {
     private const val TAG = "ByeByeDPI"
     private const val PREFIX = "byebye_auto_"
@@ -217,6 +218,7 @@ internal object ByeByeDpiManager {
         }.apply()
     }
 
+    // returns cached strategy
     fun select(
         context: Context,
         networkKey: String,
@@ -235,6 +237,8 @@ internal object ByeByeDpiManager {
             ?: error("ByeByeDPI: стратегии не прошли проверку на тестовых сайтах")
     }
 
+    // Quick access to strategy of last pick without turning on
+    // strategy engine
     fun quickSelection(context: Context, networkKey: String): Selection? {
         val version = runCatching { AutoStrategyProbe.loadConfig(context).version }
             .getOrNull() ?: return null
@@ -265,6 +269,7 @@ internal object ByeByeDpiManager {
         if (port > 0) awaitPortClosed(port, 8_000L)
     }
 
+    // fucking erase it when pressed erase (kiss or whatever)
     fun reselect(
         context: Context,
         networkKey: String,
@@ -283,6 +288,7 @@ internal object ByeByeDpiManager {
             Outcome(false, error.message ?: "ByeByeDPI: не удалось подобрать стратегию")
         }
     }
+
 
     private fun runProbes(
         context: Context,
@@ -389,7 +395,7 @@ internal object ByeByeDpiManager {
                             failStreak[siteIdx]++
                             if (wasBaseline) degraded++
                         }
-                    } else if (wasBaseline) {
+                    } else if (wasBaseline) { // that's fucking important. why? nocha business
                     }
                 }
 

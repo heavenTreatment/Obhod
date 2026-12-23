@@ -17,6 +17,8 @@ import com.heaventreat.obhod.ui.QuickSettingsIntent
 import com.heaventreat.obhod.vpn.service.ObhodVpnService
 import com.heaventreat.obhod.vpn.VpnPreferences
 
+// FIXME: tile isn't working properly and ISN'T dynamic
+// how it needs to be
 class ObhodTileService : TileService() {
     private var preferenceListenerRegistered = false
     private var stateReceiverRegistered = false
@@ -76,7 +78,7 @@ class ObhodTileService : TileService() {
         super.onClick()
         val prefs = VpnPreferences.get(this)
         val active = prefs.getBoolean(VpnPreferences.RUNNING, false) ||
-            prefs.getBoolean(VpnPreferences.STARTING, false)
+                prefs.getBoolean(VpnPreferences.STARTING, false)
         if (active) {
             runCatching {
                 ContextCompat.startForegroundService(
@@ -123,6 +125,7 @@ class ObhodTileService : TileService() {
         updateTileState()
     }
 
+    // FIXME: yeah that's what i meant to fix 60 lines early
     private fun updateTileState() {
         val prefs = VpnPreferences.get(this)
         val running = prefs.getBoolean(VpnPreferences.RUNNING, false)

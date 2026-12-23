@@ -9,6 +9,7 @@ import com.heaventreat.obhod.update.install.UpdateInstallFlow
 import com.heaventreat.obhod.update.model.UpdateDownloadStage
 import com.heaventreat.obhod.update.preferences.UpdatePreferences
 
+// makes sure download finishes
 class UpdateDownloadReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)

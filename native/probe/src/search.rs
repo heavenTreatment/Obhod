@@ -57,10 +57,16 @@ fn sorted_candidates(config: &SearchConfig) -> Vec<Candidate> {
         let right_rank = history_rank(right_history);
         let left_score = left_history.map(|entry| entry.score).unwrap_or(0);
         let right_score = right_history.map(|entry| entry.score).unwrap_or(0);
-        let left_latency = left_history.map(|entry| entry.latency_ms).unwrap_or(u64::MAX);
-        let right_latency = right_history.map(|entry| entry.latency_ms).unwrap_or(u64::MAX);
+        let left_latency = left_history
+            .map(|entry| entry.latency_ms)
+            .unwrap_or(u64::MAX);
+        let right_latency = right_history
+            .map(|entry| entry.latency_ms)
+            .unwrap_or(u64::MAX);
         let left_degraded = left_history.map(|entry| entry.degraded).unwrap_or(i32::MAX);
-        let right_degraded = right_history.map(|entry| entry.degraded).unwrap_or(i32::MAX);
+        let right_degraded = right_history
+            .map(|entry| entry.degraded)
+            .unwrap_or(i32::MAX);
         right_rank
             .cmp(&left_rank)
             .then_with(|| right_score.cmp(&left_score))
@@ -262,7 +268,12 @@ pub fn search(config: &SearchConfig, host: &mut dyn ProbeHost) -> SearchResult {
     state.site_states = vec![SiteState::Pending; config.sites.len()];
     state.sites_passed = 0;
     state.phase = Phase::Candidates;
-    state.required = candidate_quorum(config, &baseline, &vec![false; config.sites.len()], &vec![0; config.sites.len()]);
+    state.required = candidate_quorum(
+        config,
+        &baseline,
+        &vec![false; config.sites.len()],
+        &vec![0; config.sites.len()],
+    );
     host.progress(&state.snapshot());
 
     let settings = ProbeSettings {
@@ -309,7 +320,10 @@ pub fn search(config: &SearchConfig, host: &mut dyn ProbeHost) -> SearchResult {
                 preserved: 0,
                 degraded: 0,
                 failed_sites: config.sites.len() as i32,
-                latency_ms: candidate_started.elapsed().as_millis().min(u64::MAX as u128) as u64,
+                latency_ms: candidate_started
+                    .elapsed()
+                    .as_millis()
+                    .min(u64::MAX as u128) as u64,
                 outcome: Outcome::Failed,
                 arguments: candidate.arguments.clone(),
             };
@@ -444,7 +458,10 @@ pub fn search(config: &SearchConfig, host: &mut dyn ProbeHost) -> SearchResult {
             preserved,
             degraded,
             failed_sites,
-            latency_ms: candidate_started.elapsed().as_millis().min(u64::MAX as u128) as u64,
+            latency_ms: candidate_started
+                .elapsed()
+                .as_millis()
+                .min(u64::MAX as u128) as u64,
             outcome,
             arguments: candidate.arguments.clone(),
         };

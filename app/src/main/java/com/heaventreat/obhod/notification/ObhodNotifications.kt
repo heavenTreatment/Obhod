@@ -10,6 +10,8 @@ import com.heaventreat.obhod.R
 import com.heaventreat.obhod.ui.MainActivity
 import com.heaventreat.obhod.vpn.VpnPreferences
 
+// foreground notif
+// FIXME: when open its bugs with on/off state
 object ObhodNotifications {
     private const val LEGACY_TELEGRAM_NOTIFICATION_ID = 41
     const val CHANNEL_ID = "obhod_status"
@@ -81,7 +83,7 @@ object ObhodNotifications {
     fun refresh(context: Context) {
         val vpnPrefs = VpnPreferences.get(context)
         val hasActiveService = vpnPrefs.getBoolean(VpnPreferences.RUNNING, false) ||
-            vpnPrefs.getBoolean(VpnPreferences.STARTING, false)
+                vpnPrefs.getBoolean(VpnPreferences.STARTING, false)
         val manager = context.getSystemService(NotificationManager::class.java)
         if (hasActiveService) manager.notify(NOTIFICATION_ID, build(context))
         else manager.cancel(NOTIFICATION_ID)

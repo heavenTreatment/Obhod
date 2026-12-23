@@ -54,6 +54,7 @@ internal data class DiagnosticReportData(
     val vpnStarting: Boolean = false
 )
 
+
 internal object DiagnosticReport {
     private val selfTestStartPattern = Regex(
         """^\[SELFTEST_RUN] repetitions=(\d+) payload_kib=(\d+) host_timeout_s=(\d+) idle_timeout_s=(\d+)$"""
@@ -61,6 +62,7 @@ internal object DiagnosticReport {
     private val selfTestResultPattern = Regex(
         """^\[SELFTEST] service=(youtube|discord|4pda|cloudflare) attempt=(\d+) outcome=([a-z0-9_]+) bytes=(\d+) elapsed_ms=(\d+) socks_ms=(\d+|-) doh_ms=(\d+|-) tls_ms=(\d+|-) transfer_ms=(\d+|-) http=(\d+|-)$"""
     )
+
 
     fun connectionHistory(
         entries: List<AppLog.Entry>,
@@ -261,6 +263,7 @@ internal object DiagnosticReport {
         return TransferTestSummary(config, repetitions, results)
     }
 
+    // format
     fun format(data: DiagnosticReportData): String = buildString {
         // header
         appendLine("Обход - диагностический отчёт")
@@ -287,35 +290,35 @@ internal object DiagnosticReport {
         appendLine("Текущее состояние VPN: ${connectionHistory.currentState}")
         appendLine(
             "История подключений: ${connectionHistory.bufferEntryCount}/${AppLog.MAX_ENTRIES} " +
-                "последних записей в памяти"
+                    "последних записей в памяти"
         )
         appendLine(
             "Запуски из интерфейса: ${connectionHistory.startRequests}; " +
-                "вызовы сервиса: ${connectionHistory.serviceStartCalls}; " +
-                "достигли состояния VPN active: ${connectionHistory.reachedVpnRunning}; " +
-                "ошибки старта: ${connectionHistory.startFailures}"
+                    "вызовы сервиса: ${connectionHistory.serviceStartCalls}; " +
+                    "достигли состояния VPN active: ${connectionHistory.reachedVpnRunning}; " +
+                    "ошибки старта: ${connectionHistory.startFailures}"
         )
         appendLine(
             "Остановки: запросов ${connectionHistory.stopRequests}; " +
-                "подтверждено журналом ${connectionHistory.completedStops}"
+                    "подтверждено журналом ${connectionHistory.completedStops}"
         )
         appendLine(
             "Время запуска до VPN active: p50 " +
-                "${connectionHistory.startupP50Ms?.let { "$it ms" } ?: "нет данных"}, p95 " +
-                "${connectionHistory.startupP95Ms?.let { "$it ms" } ?: "нет данных"}"
+                    "${connectionHistory.startupP50Ms?.let { "$it ms" } ?: "нет данных"}, p95 " +
+                    "${connectionHistory.startupP95Ms?.let { "$it ms" } ?: "нет данных"}"
         )
         appendLine(
             "Длительность завершённых VPN-сессий: p50 " +
-                "${connectionHistory.durationP50Ms?.let { "$it ms" } ?: "нет данных"}, p95 " +
-                "${connectionHistory.durationP95Ms?.let { "$it ms" } ?: "нет данных"}"
+                    "${connectionHistory.durationP50Ms?.let { "$it ms" } ?: "нет данных"}, p95 " +
+                    "${connectionHistory.durationP95Ms?.let { "$it ms" } ?: "нет данных"}"
         )
         appendLine(
             "Сетевые перенастройки: перезапуски из-за сети " +
-                "${connectionHistory.networkRestarts}"
+                    "${connectionHistory.networkRestarts}"
         )
         appendLine(
             "Предупреждения: ${connectionHistory.warningCount}; " +
-                "ошибки приложения: ${connectionHistory.errorCount}"
+                    "ошибки приложения: ${connectionHistory.errorCount}"
         )
         if (connectionHistory.sessions.isEmpty()) {
             appendLine("Сеансы VPN: нет записей в текущем буфере")
@@ -328,7 +331,7 @@ internal object DiagnosticReport {
                 val duration = session.durationMs?.let { ", ${it} ms" }.orEmpty()
                 appendLine(
                     "  ${session.requestedAt} ${session.profile.reportSafe()}: " +
-                        "$activation$stopped$startup$duration; ${session.outcome}"
+                            "$activation$stopped$startup$duration; ${session.outcome}"
                 )
             }
         }
@@ -338,7 +341,7 @@ internal object DiagnosticReport {
         }
         appendLine(
             "История ограничена текущим буфером приложения (до ${AppLog.MAX_ENTRIES} записей); " +
-                "после очистки или перезапуска старые записи недоступны."
+                    "после очистки или перезапуска старые записи недоступны."
         )
         val operatorRegion = data.operatorRegion
             .filterNot(Char::isISOControl)
@@ -348,8 +351,8 @@ internal object DiagnosticReport {
         appendLine("Оператор / регион: $operatorRegion")
         appendLine(
             "Предупреждение: оператор и регион указаны вручную и могут быть неточными. " +
-                "Вместе с журналом эти данные помогают идентифицировать вашу сеть, поэтому " +
-                "просмотрите файл перед отправкой."
+                    "Вместе с журналом эти данные помогают идентифицировать вашу сеть, поэтому " +
+                    "просмотрите файл перед отправкой."
         )
         // selftest
         val selfTest = data.selfTest
@@ -358,8 +361,8 @@ internal object DiagnosticReport {
         } else {
             appendLine(
                 "Самотест: ${selfTest.repetitions} прогона; до ${selfTest.config.payloadKiB} KiB " +
-                    "на ответ, до ${selfTest.config.hostTimeoutSeconds} s на попытку, " +
-                    "idle ${selfTest.config.idleTimeoutSeconds} s"
+                        "на ответ, до ${selfTest.config.hostTimeoutSeconds} s на попытку, " +
+                        "idle ${selfTest.config.idleTimeoutSeconds} s"
             )
             if (selfTest.results.isEmpty()) {
                 appendLine("Результаты самотеста: нет")
@@ -376,19 +379,19 @@ internal object DiagnosticReport {
                     } ?: "нет данных"
                     appendLine(
                         "$service: HTTP-ответ ${stats.httpResponsesReceived}/${stats.attempts} " +
-                            "($httpResponsePercent%), медиана времени ${stats.medianElapsedMs ?: "?"} ms, " +
-                            "медиана тела ${stats.medianBytesReceived ?: "?"} bytes, " +
-                            "медианная скорость $medianRate"
+                                "($httpResponsePercent%), медиана времени ${stats.medianElapsedMs ?: "?"} ms, " +
+                                "медиана тела ${stats.medianBytesReceived ?: "?"} bytes, " +
+                                "медианная скорость $medianRate"
                     )
                 }
                 selfTest.results.forEach { result ->
                     appendLine(
                         "${serviceLabel(result.service)} run ${result.attempt}: ${result.outcome}, " +
-                            "${result.bytesReceived} bytes, total=${result.elapsedMs} ms, " +
-                            "DoH=${result.dohResolveMs ?: "?"} ms, " +
-                            "transfer=${result.transferMs ?: "?"} ms, " +
-                            "TLS=${result.tlsHandshakeMs ?: "?"} ms, " +
-                            "HTTP=${result.httpStatus ?: "?"}"
+                                "${result.bytesReceived} bytes, total=${result.elapsedMs} ms, " +
+                                "DoH=${result.dohResolveMs ?: "?"} ms, " +
+                                "transfer=${result.transferMs ?: "?"} ms, " +
+                                "TLS=${result.tlsHandshakeMs ?: "?"} ms, " +
+                                "HTTP=${result.httpStatus ?: "?"}"
                     )
                 }
             }
@@ -399,8 +402,8 @@ internal object DiagnosticReport {
         appendLine(
             if (data.logs.isNotEmpty()) {
                 "При приложенном журнале отчёт может содержать доменные имена, IP-адреса и " +
-                    "параметры соединений; содержимое трафика не записывается, и отчёт не " +
-                    "отправляется автоматически."
+                        "параметры соединений; содержимое трафика не записывается, и отчёт не " +
+                        "отправляется автоматически."
             } else {
                 "Отчёт не содержит домены, IP-адреса, SSID или содержимое трафика и не отправляется автоматически."
             }
@@ -419,6 +422,7 @@ internal object DiagnosticReport {
         val match = selfTestResultPattern.matchEntire(message) ?: return null
         fun optionalLong(group: Int): Long? =
             match.groupValues[group].takeIf { it != "-" }?.toLongOrNull()
+
         fun optionalInt(group: Int): Int? =
             match.groupValues[group].takeIf { it != "-" }?.toIntOrNull()
         return TransferTestResult(
@@ -446,8 +450,10 @@ internal object DiagnosticReport {
         "match" -> "системный DNS и DoH вернули хотя бы один общий адрес."
         "answers_differ_tls_ok" ->
             "ответы различаются, но TLS на системном IP проходит; возможна штатная CDN-вариация."
+
         "answers_differ_tls_failed" ->
             "ответы различаются и TLS-проба не прошла; причина неизвестна, подмена не доказана."
+
         "system_failed" -> "системный DNS не вернул адрес; причина неизвестна."
         "doh_failed" -> "DoH не вернул ответ; системный DNS может быть доступен."
         else -> "недостаточно данных."
