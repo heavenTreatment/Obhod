@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.Process
 import com.heaventreat.obhod.logging.AppLog
 import com.heaventreat.obhod.notification.ObhodNotifications
 import com.heaventreat.obhod.proxy.ByeDpiEngine
@@ -152,6 +153,7 @@ class ByeDpiEngineService : Service() {
             if (!hasPendingStart() && stopSelfResult(startId)) clearForeground()
         } else {
             AppLog.e(TAG, "ByeByeDPI worker is still running after stop timeout")
+            Process.killProcess(Process.myPid())
         }
     }
 

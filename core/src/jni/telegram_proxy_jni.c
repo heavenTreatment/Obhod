@@ -76,7 +76,7 @@ Java_com_heaventreat_obhod_proxy_NativeTelegramProxy_nativeStart(
 
     proxy_set_pool_size(4);
     proxy_set_cache_dir(cache_chars);
-    proxy_set_disable_secure(0);
+    proxy_set_disable_secure(1);
     result = proxy_start(host_chars, port, "", secret_chars, 1);
 
 done:

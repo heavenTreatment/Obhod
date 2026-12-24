@@ -372,19 +372,26 @@ internal object AutoStrategyProbe {
             }
 
             val addresses = resolveAddresses(host, network, dnsCache)
-            val address = addresses.firstOrNull() ?: return false
+            if (addresses.isEmpty()) return false
             val deadlineNanos = System.nanoTime() +
                     TimeUnit.MILLISECONDS.toNanos(config.timeoutMs.toLong().coerceAtLeast(500L))
 
-            val outcome = executeHttpsRequest(
-                proxyPort = port,
-                host = host,
-                address = address,
-                targetPort = targetPort,
-                path = path,
-                config = config,
-                deadlineNanos = deadlineNanos
-            ) ?: return false
+            var outcome: HttpProbeResponse? = null
+            for (address in addresses) {
+                if (Thread.currentThread().isInterrupted) return false
+                outcome = executeHttpsRequest(
+                    proxyPort = port,
+                    host = host,
+                    address = address,
+                    targetPort = targetPort,
+                    path = path,
+                    config = config,
+                    deadlineNanos = deadlineNanos
+                )
+                if (outcome != null) break
+                if (remainingMsOrNull(deadlineNanos) == null) break
+            }
+            if (outcome == null) return false
 
             if (isRedirectStatus(outcome.statusCode)) {
                 val nextUrl = resolveHttpsRedirect(currentUrl, outcome.location) ?: return false

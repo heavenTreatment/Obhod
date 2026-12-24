@@ -709,8 +709,7 @@ internal object DnsOverHttpsResolver {
         if (response.size !in 12..MAX_DNS_MESSAGE_SIZE) return false
         if (response[0] != query[0] || response[1] != query[1]) return false
         if ((response[2].toInt() and 0x80) == 0) return false
-        if ((response[3].toInt() and 0xf0) != 0) return false
-        if ((readU16(response, 3) and 0x000f) != 0) return false
+        if ((response[3].toInt() and 0x0f) !in setOf(0, 3)) return false
         if (readU16(response, 4) != readU16(query, 4)) return false
         val question = questionSection(query) ?: return false
         if (response.size < 12 + question.size) return false

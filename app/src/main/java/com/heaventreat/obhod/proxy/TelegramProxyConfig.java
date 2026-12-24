@@ -19,7 +19,7 @@ import javax.crypto.spec.GCMParameterSpec;
 
 public final class TelegramProxyConfig {
     public static final String HOST = "127.0.0.1";
-    public static final int PORT = 1444;
+    public static final int PORT = 1443;
 
     private static final String PREFS = "telegram_mtproxy";
     private static final String SECRET_KEY = "secret";
@@ -66,10 +66,15 @@ public final class TelegramProxyConfig {
 
     private static void storeSecret(SharedPreferences preferences, String secret) {
         String encrypted = encrypt(secret);
-        preferences.edit()
-            .remove(SECRET_KEY)
-            .putString(ENCRYPTED_SECRET_KEY, encrypted)
-            .apply();
+        SharedPreferences.Editor editor = preferences.edit();
+        if (encrypted != null) {
+            editor.remove(SECRET_KEY)
+                .putString(ENCRYPTED_SECRET_KEY, encrypted);
+        } else {
+            editor.remove(ENCRYPTED_SECRET_KEY)
+                .putString(SECRET_KEY, secret);
+        }
+        editor.apply();
     }
 
     private static SecretKey getOrCreateKey() throws GeneralSecurityException {
@@ -115,8 +120,8 @@ public final class TelegramProxyConfig {
             System.arraycopy(iv, 0, combined, 1, iv.length);
             System.arraycopy(ciphertext, 0, combined, 1 + iv.length, ciphertext.length);
             return Base64.encodeToString(combined, Base64.NO_WRAP);
-        } catch (GeneralSecurityException error) {
-            throw new IllegalStateException("Could not encrypt MTProxy secret", error);
+        } catch (GeneralSecurityException | RuntimeException error) {
+            return null;
         }
     }
 
@@ -139,7 +144,7 @@ public final class TelegramProxyConfig {
             );
             String secret = new String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8);
             return isValidSecret(secret) ? secret.toLowerCase(Locale.ROOT) : null;
-        } catch (GeneralSecurityException | IllegalArgumentException error) {
+        } catch (GeneralSecurityException | RuntimeException error) {
             return null;
         }
     }

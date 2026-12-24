@@ -74,20 +74,10 @@ class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) {
-            continueVpnAndStart()
-        } else {
-            starting = false
-            VpnPreferences.get(this).edit()
-                .putBoolean(VpnPreferences.STARTING, false).apply()
+        if (!granted) {
             AppLog.w("UI", "Разрешение на уведомления не получено")
-            Toast.makeText(
-                this,
-                "Без уведомлений обход не может работать в фоне",
-                Toast.LENGTH_LONG
-            ).show()
-            pushUiState()
         }
+        continueVpnAndStart()
     }
 
     private val updateNotificationPermissionLauncher = registerForActivityResult(

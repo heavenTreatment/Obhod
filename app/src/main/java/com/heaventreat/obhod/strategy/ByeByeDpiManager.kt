@@ -425,7 +425,7 @@ internal object ByeByeDpiManager {
                 if (shouldStopEarly(fullAnalysis, kind)) break
             }
 
-            val chosen = best?.takeIf { it.kind == OutcomeKind.GOOD } ?: run {
+            val chosen = best?.takeIf { it.kind != OutcomeKind.FAILED } ?: run {
                 saveResult(context, config.version, networkKey, config.sites.size, scores, outcomes)
                 return null
             }
